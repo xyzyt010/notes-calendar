@@ -55,9 +55,9 @@ component DrawerMenu inherits VerticalLayout {
 
     spacing: 2px;
     Text { text: "Notes"; font-size: 13px; color: Theme.text-dim; horizontal-stretch: 1; height: 28px; vertical-alignment: center; wrap: no-wrap; overflow: elide; }
-    SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "Notes"; meta: root.live-count == 0 ? "" : root.live-count + ""; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+    SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "All notes"; meta: root.live-count == 0 ? "" : root.live-count + ""; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
     SidebarRow { labels: true; selected: root.active-view == 1; label: "Pinned"; meta: root.pinned-count == 0 ? "" : root.pinned-count + ""; clicked => { root.view-selected(1); } IconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-    SidebarRow { labels: true; selected: root.active-view == 3; label: "Archived"; meta: root.archive-count == 0 ? "" : root.archive-count + ""; clicked => { root.view-selected(3); } IconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+    SidebarRow { labels: true; selected: root.active-view == 3; label: "Archive"; meta: root.archive-count == 0 ? "" : root.archive-count + ""; clicked => { root.view-selected(3); } IconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
     SidebarRow { labels: true; selected: root.active-view == 4; label: "Trash"; meta: root.trash-count == 0 ? "" : root.trash-count + ""; clicked => { root.view-selected(4); } IconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
     Rectangle { height: 8px; }
     if root.active-view == 4:
@@ -586,7 +586,7 @@ export component MainWindow inherits Window {
                                 padding-right: 10px;
                                 VerticalLayout { alignment: center; IconBrand { preferred-width: 24px; preferred-height: 24px; stroke-color: Theme.text-dim; } }
                                 Text {
-                                    text: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : "Notes")) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archived" : "Trash";
+                                    text: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : "All notes")) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
                                     font-size: 22px;
                                     font-weight: 400;
                                     color: Theme.text-dim;
@@ -600,7 +600,7 @@ export component MainWindow inherits Window {
                                 height: root.compact ? 44px : 52px;
                                 SearchBar {
                                     width: 100%;
-                                    placeholder: root.active-view == 1 ? "Search pinned" : root.active-view == 3 ? "Search archived" : root.active-view == 4 ? "Search trash" : "Search your notes";
+                                    placeholder: root.active-view == 1 ? "Search pinned" : root.active-view == 3 ? "Search archive" : root.active-view == 4 ? "Search trash" : "Search your notes";
                                     text <=> root.search-text;
                                     focus-token <=> root.search-focus-token;
                                     submitted => { root.search-changed(root.search-text); }
@@ -699,7 +699,7 @@ export component MainWindow inherits Window {
                                         sideColumn := VerticalLayout {
                                             spacing: 2px;
                                             if root.rail-expanded:
-                                                SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "Notes"; meta: root.drawer-live-count == 0 ? "" : root.drawer-live-count + ""; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                                                SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "All notes"; meta: root.drawer-live-count == 0 ? "" : root.drawer-live-count + ""; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                             if root.rail-expanded:
@@ -707,7 +707,7 @@ export component MainWindow inherits Window {
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 1; clicked => { root.view-selected(1); } IconPin { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                             if root.rail-expanded:
-                                                SidebarRow { labels: true; selected: root.active-view == 3; label: "Archived"; meta: root.drawer-archive-count == 0 ? "" : root.drawer-archive-count + ""; clicked => { root.view-selected(3); } IconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                                                SidebarRow { labels: true; selected: root.active-view == 3; label: "Archive"; meta: root.drawer-archive-count == 0 ? "" : root.drawer-archive-count + ""; clicked => { root.view-selected(3); } IconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 3; clicked => { root.view-selected(3); } IconArchive { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                             if root.rail-expanded:

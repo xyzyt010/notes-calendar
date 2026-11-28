@@ -176,7 +176,7 @@ export component NoteListPanel inherits Rectangle {
                         x: 8px + root.row-x;
                         y: root.composer-space + root.pin-block-h + 10px;
                         height: 20px;
-                        text: root.active-view == 3 ? "Archived" : root.active-view == 4 ? "In trash" : "Others";
+                        text: root.active-view == 3 ? "Archive" : root.active-view == 4 ? "In trash" : "Others";
                         font-size: 14px;
                         font-weight: 500;
                         color: Theme.text-dim;
@@ -314,15 +314,9 @@ export component NoteListPanel inherits Rectangle {
                         width: 100%;
                         height: 320px;
                         title: root.search-text != "" ? "No matching notes"
-                            : root.active-view == 1 ? "Nothing pinned"
-                            : root.active-view == 2 ? "No favorites yet"
-                            : root.active-view == 3 ? "Nothing archived"
-                            : root.active-view == 4 ? "Trash is empty"
-                            : "Notes you add appear here";
+                            : "No notes yet";
                         subtitle: (root.search-text != "" ? ""
-                            : root.active-view == 1 ? "Pin a note from its card to keep it at the top of your board."
-                            : root.active-view == 3 ? "Archive a note from its ⋮ menu to get it out of your board without deleting it."
-                            : "");
+                            : "Press Ctrl+N or tap + to create your first note.");
                     }
             }
         }
