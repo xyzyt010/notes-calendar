@@ -165,7 +165,7 @@ export component NoteListPanel inherits Rectangle {
                         x: 8px + root.row-x;
                         y: root.composer-space + 10px;
                         height: 20px;
-                        text: "Pinned";
+                        text: "PINNED";
                         font-size: 14px;
                         font-weight: 500;
                         color: Theme.text-dim;
@@ -176,7 +176,7 @@ export component NoteListPanel inherits Rectangle {
                         x: 8px + root.row-x;
                         y: root.composer-space + root.pin-block-h + 10px;
                         height: 20px;
-                        text: root.active-view == 3 ? "Archive" : root.active-view == 4 ? "In trash" : "Others";
+                        text: root.active-view == 3 ? "ARCHIVE" : root.active-view == 4 ? "TRASH" : "OTHERS";
                         font-size: 14px;
                         font-weight: 500;
                         color: Theme.text-dim;

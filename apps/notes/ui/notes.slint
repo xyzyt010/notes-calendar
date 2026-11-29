@@ -590,10 +590,11 @@ export component MainWindow inherits Window {
                                 padding-right: 10px;
                                 VerticalLayout { alignment: center; IconGhost { preferred-width: 26px; preferred-height: 26px; stroke-color: Theme.accent; } }
                                 Text {
-                                    text: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : "All notes")) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
-                                    font-size: 22px;
-                                    font-weight: 400;
-                                    color: Theme.text-dim;
+                                    // Web .logo span: static product name; the view name lives in .list-header.
+                                    text: "Notes";
+                                    font-size: 20px;
+                                    font-weight: 600;
+                                    color: Theme.text;
                                     vertical-alignment: center;
                                 }
                             }
