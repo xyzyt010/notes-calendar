@@ -120,7 +120,7 @@ component DrawerMenu inherits VerticalLayout {
         }
     Divider {}
     Rectangle { height: 8px; }
-    SidebarRow { labels: true; label: "Layout: " + (root.layout-style == 1 ? "Notion" : root.layout-style == 2 ? "Obsidian" : root.layout-style == 3 ? "Neomorph" : root.layout-style == 4 ? "3D graph" : "Keep"); meta: ""; clicked => { root.layout-selected(root.layout-style == 4 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+    SidebarRow { labels: true; label: "Layout: " + (root.layout-style == 1 ? "Notion" : root.layout-style == 2 ? "Obsidian" : root.layout-style == 3 ? "Neomorph" : root.layout-style == 4 ? "3D graph" : root.layout-style == 5 ? "Web" : "Keep"); meta: ""; clicked => { root.layout-selected(root.layout-style == 5 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
 }
 
 export component MainWindow inherits Window {
@@ -154,7 +154,7 @@ export component MainWindow inherits Window {
     in-out property <string> search-text: "";
     in-out property <int> search-focus-token: 0;
     in-out property <bool> list-view: false;
-    in-out property <int> layout-style: 0;   // 0 Keep · 1 Notion · 2 Obsidian · 3 Neomorph · 4 Graph
+    in-out property <int> layout-style: 0;   // 0 Keep · 1 Notion · 2 Obsidian · 3 Neomorph · 4 Graph · 5 Web (split)
     in-out property <int> density-setting: 1;
     in-out property <bool> mobile-two: true;
     in-out property <int> sort-setting: 0;
@@ -472,7 +472,7 @@ export component MainWindow inherits Window {
     changed dark => { Theme.dark = root.dark; }
     changed neo => { Theme.neo = root.neo; }
     changed has-note => {
-        if root.has-note && !root.compact { root.modal-showing = true; }
+        if root.has-note && !root.compact && root.layout-style != 5 { root.modal-showing = true; }
     }
     changed rail-inside => {
         if root.rail-inside { railOpenTimer.restart(); } else { railCloseTimer.restart(); }
@@ -795,9 +795,9 @@ export component MainWindow inherits Window {
                                     Divider {}
                                     Rectangle { height: 8px; }
                                     if root.rail-expanded:
-                                        SidebarRow { labels: true; label: "Layout: " + (root.layout-style == 1 ? "Notion" : root.layout-style == 2 ? "Obsidian" : root.layout-style == 3 ? "Neomorph" : root.layout-style == 4 ? "3D graph" : "Keep"); meta: ""; clicked => { root.layout-selected(root.layout-style == 4 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                                        SidebarRow { labels: true; label: "Layout: " + (root.layout-style == 1 ? "Notion" : root.layout-style == 2 ? "Obsidian" : root.layout-style == 3 ? "Neomorph" : root.layout-style == 4 ? "3D graph" : root.layout-style == 5 ? "Web" : "Keep"); meta: ""; clicked => { root.layout-selected(root.layout-style == 5 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                                     if !(root.rail-expanded):
-                                        RailRow { clicked => { root.layout-selected(root.layout-style == 4 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
+                                        RailRow { clicked => { root.layout-selected(root.layout-style == 5 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                 }
                                 Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.divider; visible: root.rail-expanded; }
                             }
@@ -964,7 +964,7 @@ export component MainWindow inherits Window {
                                 }
 
                             // desktop: full-width Keep board; a note opens as a modal editor
-                            if root.layout-style != 2 && root.layout-style != 4 && !root.compact:
+                            if root.layout-style != 2 && root.layout-style != 4 && root.layout-style != 5 && !root.compact:
                                 boardDesktop := Rectangle {
                                     width: 100%;
                                     height: root.height - 64px;
@@ -1046,6 +1046,169 @@ export component MainWindow inherits Window {
                                     }
                                 }
 
+                            // Web-parity split view (layout 5): fixed 400px list
+                            // pane + always-visible editor / .empty-editor equivalent.
+                            // Native extras (Vault/Graph/Light/Settings, card actions)
+                            // remain available; this is additive, not a removal.
+                            if root.layout-style == 5 && !root.compact:
+                                HorizontalLayout {
+                                    Rectangle {
+                                        width: 400px;
+                                        background: Theme.bg;
+                                        Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Theme.border; }
+                                        VerticalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            padding-top: 8px;
+                                                                                    NoteListPanel { vertical-stretch: 1;
+                                                                                        horizontal-stretch: 1;
+                                                                                        pinned-notes: root.pinned-notes;
+                                                                                        notes: root.notes;
+                                                                                        list-view: root.list-view;
+                                                                                        layout-style: root.layout-style;
+                                                                                        density: root.density-setting;
+                                                                                        preview-lines: root.card-clamp;
+                                                                                        show-dates: root.show-dates;
+                                                                                        selected-id: root.selected-id;
+                                                                                        view-title: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : (root.pinned-section ? "" : "All notes"))) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
+                                                                                        active-view: root.active-view;
+                                                                                        search-text: root.search-text;
+                                                                                        columns: 2;
+                                                                                         board-cols: root.board-cols;
+                                                                                         pin-item-w: root.board-pin-w;
+                                                                                         notes-item-w: root.board-notes-w;
+                                                                                         pin-block-h: root.board-pin-block-h;
+                                                                                         board-lefts: root.board-lefts;
+                                                                                         board-tops: root.board-tops;
+                                                                                         canvas-height: root.canvas-height;
+                                                                                         drag-target: root.drag-target;
+                                                                                         drag-target-x: root.drag-target-x;
+                                                                                         drag-target-y: root.drag-target-y;
+                                                                                         drag-target-h: root.drag-target-h;
+                                                                                        pinned-section: root.pinned-section;
+                                                                                        note-count: root.note-count;
+                                                                                        card-clicked(id) => { root.note-activated(id); }
+                                                                                        card-double-clicked(id) => { root.note-double-clicked(id); }
+                                                                                        pin-toggled(id) => { root.pin-toggled(id); }
+                                                                                        archive-toggled(id) => { root.card-archive(id); }
+                                                                                        trash-toggled(id) => { root.card-trash(id); }
+                                                                                        restore-toggled(id) => { root.card-restore(id); }
+                                                                                        delete-forever(id) => { root.card-delete-forever(id); }
+                                                                                        card-color-picked(id, idx) => { root.card-color-picked(id, idx); }
+                                                                                        card-export(id) => { root.card-export(id); }
+                                                                                        card-timestamps(id) => { root.card-timestamps(id); }
+                                                                                         card-checklist-toggle(id, line) => { root.card-checklist-toggle(id, line); }
+                                                                                        drag-reorder(id, idx) => { root.drag-reorder(id, idx); }
+                                                                                        drag-finish => { root.drag-finish(); }
+                                                                                         board-metrics(w) => { root.board-metrics(w); }
+                                                                                          composer-open <=> root.composer-open;
+                                                                                          composer-title <=> root.composer-title;
+                                                                                          composer-body <=> root.composer-body;
+                                                                                          composer-pinned <=> root.composer-pinned;
+                                                                                          composer-color-index <=> root.composer-color-index;
+                                                                                          composer-checklist-mode <=> root.composer-checklist-mode;
+                                                                                          composer-preview-mode <=> root.composer-preview-mode;
+                                                                                          composer-checklist-items <=> root.composer-checklist-items;
+                                                                                          composer-preview-styled: root.composer-preview-styled;
+                                                                                          composer-pending-images <=> root.composer-pending-images;
+                                                                                          composer-color-popover-open <=> root.composer-color-popover-open;
+                                                                                          composer-open-requested => { root.composer-open-requested(); }
+                                                                                          composer-close-requested => { root.composer-close-requested(); }
+                                                                                          composer-content-changed => { root.composer-content-changed(); }
+                                                                                          composer-toggle-pin => { root.composer-toggle-pin(); }
+                                                                                          composer-color-picked(idx) => { root.composer-color-picked(idx); }
+                                                                                          composer-image-requested => { root.composer-image-requested(); }
+                                                                                          composer-draw-requested => { root.composer-draw-requested(); }
+                                                                                          composer-checklist-toggle => { root.composer-checklist-toggle(); }
+                                                                                          composer-preview-toggle => { root.composer-preview-toggle(); }
+                                                                                          composer-checklist-add(text) => { root.composer-checklist-add(text); }
+                                                                                          composer-checklist-toggle-item(line) => { root.composer-checklist-toggle-item(line); }
+                                                                                          composer-checklist-edit-item(line, text) => { root.composer-checklist-edit-item(line, text); }
+                                                                                          composer-checklist-remove-item(line) => { root.composer-checklist-remove-item(line); }
+                                                                                          composer-remove-pending-image(id) => { root.composer-remove-pending-image(id); }
+                                                                                         drag-move-rust(x, y) => { root.drag-move-rust(x, y); }
+                                                                                        ask-empty-trash => { root.show-empty-trash = true; }
+                                                                                    }
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: Theme.bg;
+                                        if root.has-note:
+                                                                            EditorPane {
+                                                                                horizontal-stretch: 1;
+                                                                                width: 100%; height: 100%;
+                                                                                editor-title <=> root.editor-title;
+                                                                                editor-body <=> root.editor-body;
+                                                                                body-cursor-position <=> root.editor-body-cursor-position;
+                                                                                body-height <=> root.editor-body-height;
+                                                                                editor-tags <=> root.editor-tags;
+                                                                                editor-pinned <=> root.editor-pinned;
+                                                                                editor-favorite <=> root.editor-favorite;
+                                                                                word-count <=> root.word-count;
+                                                                                save-state <=> root.save-state;
+                                                                                edited-label <=> root.edited-label;
+                                                                                current-color-index <=> root.current-note-color-index;
+                                                                                current-images <=> root.current-images;
+                                                                                checklist-items <=> root.checklist-items;
+                                                                                editor-markdown: root.editor-markdown;
+                                                                                editor-links: root.editor-links;
+                                                                                mode <=> root.editor-mode;
+                                                                                checklist-mode <=> root.editor-checklist-mode;
+                                                                                find-open <=> root.editor-find-open;
+                                                                                find-query <=> root.editor-find-query;
+                                                                                find-count <=> root.editor-find-count;
+                                                                                find-index <=> root.editor-find-index;
+                                                                                find-selection-offset <=> root.find-selection-offset;
+                                                                                find-selection-length <=> root.find-selection-length;
+                                                                                find-selection-token <=> root.find-selection-token;
+                                                                                find-item <=> root.editor-find-item;
+                                                                                in-trash: root.active-view == 4;
+                                                                                in-archive: root.active-view == 3;
+                                                                                folders: root.folders;
+                                                                                current-folder: root.selected-folder-of-editor;
+                                                                                content-changed => { root.editor-content-changed(); }
+                                                                                toggle-pin => { root.toggle-pin-editor(); }
+                                                                                more-toggled => { root.editor-more-popover-open = !root.editor-more-popover-open; }
+                                                                                toggle-favorite => { root.toggle-favorite-editor(); }
+                                                                                toggle-archive => { root.archive-editor(); }
+                                                                                toggle-trash => { root.trash-editor(); }
+                                                                                restore => { root.restore-editor(); }
+                                                                                delete-forever => { root.show-delete-forever = true; }
+                                                                                copy-note => { root.copy-editor(); }
+                                                                                export-note => { root.export-editor(); }
+                                                                                show-timestamps => { root.timestamps-open = true; }
+                                                                                tag-added(text) => { root.tag-added(text); }
+                                                                                tag-removed(text) => { root.tag-removed(text); }
+                                                                                assign-folder(id) => { root.assign-folder(id); }
+                                                                                color-picked(idx) => { root.color-picked(idx); }
+                                                                                image-requested => { root.attach-images(); }
+                                                                                draw-requested => { root.draw-editor(); }
+                                                                                image-preview(id) => { root.image-preview(id); }
+                                                                                image-delete(id) => { root.image-delete(id); }
+                                                                                image-download(id) => { root.image-download(id); }
+                                                                                checklist-toggle => { root.checklist-toggle(); }
+                                                                                checklist-add(text) => { root.checklist-add(text); }
+                                                                                checklist-toggle-item(line) => { root.checklist-toggle-item(line); }
+                                                                                checklist-edit-item(line, text) => { root.checklist-edit-item(line, text); }
+                                                                                checklist-remove-item(line) => { root.checklist-remove-item(line); }
+                                                                                link-clicked(link) => { root.link-clicked(link); }
+                                                                                find-changed => { root.find-changed(); }
+                                                                                open-link => { root.open-link(); }
+                                                                                find-next => { root.find-next(); }
+                                                                                find-previous => { root.find-previous(); }
+                                                                                close-find => { root.close-find(); }
+                                                                                back => { root.back-to-list(); }
+                                                                            }
+                                        if !root.has-note:
+                                            VerticalLayout {
+                                                alignment: center;
+                                                HorizontalLayout { alignment: center; IconBrand { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; } }
+                                                Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
+                                                Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
+                                            }
+                                    }
+                                }
                             if root.layout-style == 2:
                                 VaultView {
                                     width: 100%;

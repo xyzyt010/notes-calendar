@@ -218,16 +218,22 @@ export component SettingsView inherits Rectangle {
                                         Rectangle { x: 7px; y: 7px; width: 1px; height: 13px; background: Theme.border-strong; }
                                         Rectangle { x: 30px; y: 11px; width: 8px; height: 1px; background: Theme.border-strong; }
                                         Rectangle { x: 21px; y: 23px; width: 11px; height: 1px; background: Theme.border-strong; }
+                                    if choice == 5:
+                                        Rectangle { x: 0px; y: 0px; width: 17px; height: 30px; border-radius: 2px; background: Theme.surface-3; }
+                                        Rectangle { x: 19px; y: 0px; width: 1px; height: 30px; background: Theme.border-strong; }
+                                        Rectangle { x: 22px; y: 2px; width: 22px; height: 26px; border-radius: 2px; background: Theme.surface-2; }
+                                        Rectangle { x: 25px; y: 6px; width: 16px; height: 2px; border-radius: 1px; background: Theme.text-faint; }
+                                        Rectangle { x: 25px; y: 12px; width: 12px; height: 2px; border-radius: 1px; background: Theme.text-faint; }
                                 }
                                 Text {
-                                    text: choice == 0 ? "Keep" : choice == 1 ? "Notion" : choice == 2 ? "Obsidian" : choice == 3 ? "Neomorph" : "3D graph";
+                                    text: choice == 0 ? "Keep" : choice == 1 ? "Notion" : choice == 2 ? "Obsidian" : choice == 3 ? "Neomorph" : choice == 4 ? "3D graph" : "Web";
                                     font-size: 11px;
                                     font-weight: 600;
                                     color: Theme.text;
                                     horizontal-alignment: center;
                                 }
                                 Text {
-                                    text: choice == 0 ? "Masonry cards, drag to reorder" : choice == 1 ? "Page rows, single column" : choice == 2 ? "Vault list, full text" : choice == 3 ? "Soft extruded cards" : "Note universe, spatial";
+                                    text: choice == 0 ? "Masonry cards, drag to reorder" : choice == 1 ? "Page rows, single column" : choice == 2 ? "Vault list, full text" : choice == 3 ? "Soft extruded cards" : choice == 4 ? "Note universe, spatial" : "List pane + editor pane";
                                     font-size: 8.5px;
                                     color: Theme.text-faint;
                                     horizontal-alignment: center;
