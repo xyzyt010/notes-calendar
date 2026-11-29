@@ -655,28 +655,37 @@ export component CardActions inherits HorizontalLayout {
             if root.active-view != 3 && root.active-view != 4:
                 HorizontalLayout {
                     spacing: 4px;
-                    opacity: root.actions-visible ? 1.0 : 0.0;
-                    animate opacity { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    // No group fade: web .card-pin.pinned stays visible
+                    // without hover, so the pin carries its own opacity
+                    // and the sibling buttons fade individually instead.
                     IconButton {
                         size: root.act-size;
+                        opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
+                        animate opacity { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            IconPinFilled { stroke-color: Theme.text; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            IconPinFilled { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
                             IconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
+                        opacity: root.actions-visible ? 1.0 : 0.0;
+                        animate opacity { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                         clicked => { if root.actions-visible { root.more-open = false; root.color-open = !root.color-open; } }
                         IconPalette { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
+                        opacity: root.actions-visible ? 1.0 : 0.0;
+                        animate opacity { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                         clicked => { if root.actions-visible { root.archive-toggled(); } }
                         IconArchive { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
+                        opacity: root.actions-visible ? 1.0 : 0.0;
+                        animate opacity { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                         clicked => { if root.actions-visible { root.trash-toggled(); } }
                         IconTrash { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
