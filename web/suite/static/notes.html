@@ -308,7 +308,7 @@ function applyFilter() {
   if (state.tag) list = list.filter(n => n.tags.includes(state.tag));
   if (state.query) {
     const q = state.query.toLowerCase();
-    list = list.filter(n => (n.title + ' ' + stripMd(n.body)).toLowerCase().includes(q));
+    list = list.filter(n => (n.title + ' ' + stripMd(n.preview || n.body || '')).toLowerCase().includes(q));
   }
   // pinned first
   list = [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || new Date(b.updated_at) - new Date(a.updated_at));
@@ -413,7 +413,7 @@ function renderGrid() {
     if (n.color && n.color.toLowerCase() !== "#1f1f1f") { el.style.background = n.color; }
     el.innerHTML = `
       <div class="card-title">${escapeHtml(n.title) || 'Untitled'}</div>
-      <div class="card-preview">${escapeHtml(stripMd(n.body))}</div>
+      <div class="card-preview">${escapeHtml(stripMd(n.preview || n.body || ''))}</div>
       <div class="card-foot">
         <span class="card-date">${relTime(n.updated_at)}</span>
         <button class="card-pin ${n.pinned ? 'pinned' : ''}" title="${n.pinned ? 'Unpin' : 'Pin'}">
@@ -449,7 +449,14 @@ async function selectNote(id) {
   const n = state.allNotes.find(x => x.id === id);
   if (n) {
     editorTitle.value = n.title;
-    editorBody.value = n.body;
+    // The list endpoint returns a preview row, not the full note body.
+    // Fetch the complete note and cache it on the row so saves/copies
+    // keep the full text; show the preview immediately while loading.
+    getJ('/api/notes/' + id).then(full => {
+      n.body = full.body;
+      if (state.selectedId === id) { editorBody.value = full.body; updateWordCount(); }
+    });
+    editorBody.value = n.preview || n.body || '';
     renderTags(n.tags);
     updateWordCount();
     $('#saveState').textContent = '';
