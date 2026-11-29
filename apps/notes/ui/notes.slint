@@ -577,9 +577,9 @@ export component MainWindow inherits Window {
                             padding-bottom: 10px;
                             spacing: 6px;
                             hamburgerBtn := IconButton {
-                                size: 44px;
+                                size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.toggle-sidebar(); }
-                                IconMenu { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; }
+                                IconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             brand := HorizontalLayout {
                                 visible: root.width > 720px;
@@ -598,8 +598,8 @@ export component MainWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                             searchWrap := Rectangle {
                                 visible: !root.show-settings;
-                                width: min(720px, parent.width - 240px);
-                                height: root.compact ? 44px : 52px;
+                                width: min(560px, parent.width - 240px);
+                                height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
                                     placeholder: root.active-view == 1 ? "Search pinned" : root.active-view == 3 ? "Search archive" : root.active-view == 4 ? "Search trash" : "Search your notes";
@@ -631,9 +631,9 @@ export component MainWindow inherits Window {
                             // Webapp topbar right: [+] then sign-out (native maps it to
                             // locking the vault -> unlock screen, like the web's logout).
                             IconButton {
-                                size: 44px;
+                                size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.lock-now(); }
-                                IconLogout { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; }
+                                IconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             // webapp parity: topbar right holds only the New note (+) action;
                             // Settings + layout cycle live in the rail (see sidebar below).

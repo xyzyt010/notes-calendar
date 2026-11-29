@@ -434,31 +434,34 @@ export component SearchBar inherits Rectangle {
 
     changed focus-token => { input.focus(); }
 
-    height: 52px;
-    border-radius: 10px;
-    background: input.has-focus ? (Theme.dark ? Theme.surface-3 : #FFFFFF) : Theme.surface-2;
-    border-width: 0px;
-    animate background { duration: 150ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Web .search input: 42px pill (radius 21), transparent 1px border
+    // that turns accent on focus; the surface never changes on focus.
+    height: 42px;
+    border-radius: 21px;
+    background: Theme.surface-2;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : transparent;
+    animate border-color { duration: 150ms; easing: cubic-bezier(0.2, 0, 0, 1); }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 6px;
+        padding-left: 15px; // web icon left:16 (20px glyph after 1px border)
+        padding-right: 13px; // web .kbd right:14
+        spacing: 8px;
 
         Rectangle {
-            width: 28px;
+            width: 20px;
             VerticalLayout {
                 alignment: center;
                 HorizontalLayout {
                     alignment: center;
-                    IconSearch { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; }
+                    IconSearch { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                 }
             }
         }
 
         input := TextInput {
             horizontal-stretch: 1;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 400;
             color: Theme.text;
             vertical-alignment: center;
@@ -518,7 +521,7 @@ export component SearchBar inherits Rectangle {
         height: 100%;
         vertical-alignment: center;
         text: root.placeholder;
-        font-size: 16px;
+        font-size: 14px;
         color: Theme.placeholder;
         wrap: no-wrap;
         overflow: elide;
