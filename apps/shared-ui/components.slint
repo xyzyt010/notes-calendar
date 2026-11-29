@@ -367,7 +367,7 @@ export component SidebarRow inherits Rectangle {
     background: root.selected
         ? Theme.accent-soft
         : (ta.has-hover ? Theme.icon-hover-bg : transparent);
-    animate background { duration: 150ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    // Web .side-row:hover has no transition; keep row feedback instant.
 
     ta := TouchArea {
         mouse-cursor: pointer;

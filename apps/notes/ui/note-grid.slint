@@ -108,7 +108,7 @@ export component NoteListPanel inherits Rectangle {
     private property <int> tot: root.pinned-notes.length + root.notes.length;
 
     VerticalLayout {
-        // Web has no board header row; the view name lives in the topbar.
+        // Web .list-header is rendered by the caller above this panel.
         scroll := Flickable {
             vertical-stretch: 1;
             mouse-drag-pan-enabled: false;
@@ -313,10 +313,8 @@ export component NoteListPanel inherits Rectangle {
                         y: root.composer-space + 40px;
                         width: 100%;
                         height: 320px;
-                        title: root.search-text != "" ? "No matching notes"
-                            : "No notes yet";
-                        subtitle: (root.search-text != "" ? ""
-                            : "Press Ctrl+N or tap + to create your first note.");
+                        title: "No notes yet";
+                        subtitle: "Press Ctrl+N or tap + to create your first note.";
                     }
             }
         }
