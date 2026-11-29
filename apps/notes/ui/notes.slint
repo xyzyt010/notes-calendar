@@ -13,6 +13,7 @@ import {
     Toast, NoteData, FolderData, TagData, TextButton, EmptyState,
     NoteImageData, ChecklistItemData, GraphNodeData, GraphLinkData, DoodleStrokeData,
 } from "../../shared-ui/components.slint";
+import { WebIconMenu, WebIconPlus, WebIconLogout } from "../../shared-ui/web-icons.slint";
 import { NoteListPanel } from "note-grid.slint";
 import { EditorPane } from "editor.slint";
 import { NewNoteComposer } from "composer.slint";
@@ -580,7 +581,7 @@ export component MainWindow inherits Window {
                             hamburgerBtn := IconButton {
                                 size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.toggle-sidebar(); }
-                                IconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                                WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             brand := HorizontalLayout {
                                 visible: root.width > 720px;
@@ -625,7 +626,7 @@ export component MainWindow inherits Window {
                                     alignment: center;
                                     HorizontalLayout {
                                         alignment: center;
-                                        IconPlus { stroke-color: Theme.on-accent; preferred-width: 22px; preferred-height: 22px; }
+                                        WebIconPlus { stroke-color: Theme.on-accent; preferred-width: 22px; preferred-height: 22px; }
                                     }
                                 }
                             }
@@ -634,7 +635,7 @@ export component MainWindow inherits Window {
                             IconButton {
                                 size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.lock-now(); }
-                                IconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                                WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             // webapp parity: topbar right holds only the New note (+) action;
                             // Settings + layout cycle live in the rail (see sidebar below).

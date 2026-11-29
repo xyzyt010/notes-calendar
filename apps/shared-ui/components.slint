@@ -1,6 +1,7 @@
 // Shared custom widgets for the yellod apps. Pure Slint, themeable via Theme.
 
 import { Theme } from "theme.slint";
+import { WebIconSearch, WebIconPin, WebIconArchive, WebIconTrash } from "web-icons.slint";
 import {
     IconSearch, IconX, IconPin, IconPinFilled, IconBrandThin, IconArchive, IconArchiveArrowUp, IconTrash, IconUndo2,
     IconPalette, IconDroplet, IconMoreVert, IconDownload, IconClock, IconHistory, IconRestore, IconCheck, IconNoteFile,
@@ -454,7 +455,7 @@ export component SearchBar inherits Rectangle {
                 alignment: center;
                 HorizontalLayout {
                     alignment: center;
-                    IconSearch { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                    WebIconSearch { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                 }
             }
         }
@@ -664,9 +665,9 @@ export component CardActions inherits HorizontalLayout {
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            IconPinFilled { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
-                            IconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
@@ -678,13 +679,13 @@ export component CardActions inherits HorizontalLayout {
                         size: root.act-size;
                         opacity: root.actions-visible ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.archive-toggled(); } }
-                        IconArchive { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                        WebIconArchive { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
                         opacity: root.actions-visible ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.trash-toggled(); } }
-                        IconTrash { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                        WebIconTrash { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
             IconButton {
@@ -1095,15 +1096,19 @@ export component NoteCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     for idx[i] in [0, 1, 2, 3, 4, 5]:
-                        TouchArea {
+                        swTa1 := TouchArea {
                             width: 20px;
                             height: 28px;
                             mouse-cursor: pointer;
                             clicked => { root.color-open = false; root.card-color-picked(idx); }
                             Rectangle {
-                                width: 20px;
-                                height: 28px;
+                                // Slint has no scale property: emulate .sw:hover scale(1.15).
+                                x: swTa1.has-hover ? -1.5px : 0px;
+                                y: swTa1.has-hover ? -2px : 0px;
+                                width: swTa1.has-hover ? 23px : 20px;
+                                height: swTa1.has-hover ? 32px : 28px;
                                 border-radius: 6px;
+                                animate width, height, x, y { duration: 120ms; }
                                 background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
                                 border-width: root.note.color-index == idx ? 2px : 1px;
                                 border-color: root.note.color-index == idx ? Theme.text : Theme.border;
@@ -1113,15 +1118,19 @@ export component NoteCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 12px;
                     for idx[i] in [6, 7, 8, 9, 10, 11]:
-                        TouchArea {
+                        swTa2 := TouchArea {
                             width: 20px;
                             height: 28px;
                             mouse-cursor: pointer;
                             clicked => { root.color-open = false; root.card-color-picked(idx); }
                             Rectangle {
-                                width: 20px;
-                                height: 28px;
+                                // Slint has no scale property: emulate .sw:hover scale(1.15).
+                                x: swTa2.has-hover ? -1.5px : 0px;
+                                y: swTa2.has-hover ? -2px : 0px;
+                                width: swTa2.has-hover ? 23px : 20px;
+                                height: swTa2.has-hover ? 32px : 28px;
                                 border-radius: 6px;
+                                animate width, height, x, y { duration: 120ms; }
                                 background: Theme.note-color(idx);
                                 border-width: root.note.color-index == idx ? 2px : 1px;
                                 border-color: root.note.color-index == idx ? Theme.text : Theme.border;

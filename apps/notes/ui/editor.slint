@@ -21,6 +21,7 @@ export component EditorPane inherits Rectangle {
     in-out property <int> body-cursor-position;
     in property <length> body-height: 110px;
     in-out property <[string]> editor-tags: [];
+    in-out property <string> new-tag: "";
     in-out property <bool> editor-pinned: false;
     in-out property <bool> editor-favorite: false;
     in-out property <int> word-count: 0;
@@ -122,8 +123,8 @@ export component EditorPane inherits Rectangle {
                         width: 100%;
                         height: 100%;
                         single-line: true;
-                        font-size: 20px;
-                        font-weight: 500;
+                        font-size: 27px;
+                        font-weight: 600;
                         color: Theme.text;
                         vertical-alignment: center;
                         selection-background-color: Theme.accent-soft;
@@ -137,9 +138,16 @@ export component EditorPane inherits Rectangle {
                 IconButton {
                     size: 36px;
                     clicked => { root.toggle-pin(); }
-                    if root.editor-pinned: IconPinFilled { stroke-color: Theme.text; preferred-width: 19px; preferred-height: 19px; }
+                    if root.editor-pinned: IconPinFilled { stroke-color: Theme.accent; preferred-width: 19px; preferred-height: 19px; }
                     if !root.editor-pinned: IconPin { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
                 }
+                // Web .editor-head: favorite, archive, color, copy, trash.
+                IconButton { size: 36px; clicked => { root.toggle-favorite(); }
+                    if root.editor-favorite: IconStarFilled { stroke-color: Theme.accent; preferred-width: 19px; preferred-height: 19px; }
+                    if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
+                IconButton { size: 36px; clicked => { root.toggle-archive(); } IconArchive { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
+                IconButton { size: 36px; clicked => { root.copy-note(); } IconCopy { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
+                IconButton { size: 36px; clicked => { root.toggle-trash(); } IconTrash { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
             }
 
             Rectangle {
@@ -207,6 +215,78 @@ export component EditorPane inherits Rectangle {
                     padding-left: 20px;
                     padding-right: 20px;
                     spacing: 10px;
+
+
+
+        // Web .tag-row: accent chips with X + '+ Add tag' input.
+
+        if root.editor-tags.length > 0 || true:
+
+            HorizontalLayout {
+
+                spacing: 6px;
+
+                min-height: 36px;
+
+                for tag in root.editor-tags:
+
+                    Rectangle {
+
+                        height: 26px;
+
+                        border-radius: 8px;
+
+                        background: Theme.accent-soft;
+
+                        HorizontalLayout {
+
+                            padding-left: 8px;
+
+                            padding-right: 4px;
+
+                            spacing: 6px;
+
+                            Text { text: tag; font-size: 11.5px; font-weight: 600; color: Theme.accent; vertical-alignment: center; }
+
+                            IconButton { size: 20px; clicked => { root.tag-removed(tag); } IconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
+
+                        }
+
+                    }
+
+                TextInput {
+
+                    width: 90px;
+
+                    height: 26px;
+
+                    single-line: true;
+
+                    text <=> root.new-tag;
+
+                    font-size: 11.5px;
+
+                    font-weight: 600;
+
+                    color: Theme.accent;
+
+                    vertical-alignment: center;
+
+                    key-pressed(event) => {
+
+                        if event.text == "\n" { root.tag-added(self.text); root.new-tag = ""; return accept; }
+
+                        return reject;
+
+                    }
+
+                }
+
+                if root.new-tag == "": Text { text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; }
+
+            }
+
+
 
         // ===== attachments =====
         // Web .ed-img-wrap: width 100%, max-height 260px, contain; tools
@@ -343,7 +423,7 @@ export component EditorPane inherits Rectangle {
             }
 
             if root.editor-body == "" && !root.checklist-mode:
-                Text { x: 20px; width: parent.width - 40px; text: "Take a note… (Markdown supported)"; font-size: 15px; color: Theme.placeholder; }
+                Text { x: 20px; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
         // ===== Footer (web .editor-actions) =====
@@ -416,8 +496,52 @@ export component EditorPane inherits Rectangle {
                         Text { text: "Close"; font-size: 13px; font-weight: 400; color: Theme.text-dim; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
+
             }
+
         }
+
+
+
+        // Web .editor-foot: 34px, top border, 10.5px, word count left,
+
+        // save state right (.saved #9ad3a8 / .saving faint).
+
+        Rectangle {
+
+            height: 34px;
+
+            Rectangle { height: 1px; width: 100%; background: Theme.border; }
+
+            HorizontalLayout {
+
+                padding-left: 26px;
+
+                padding-right: 26px;
+
+                Text { text: root.word-count + " words"; font-size: 10.5px; color: Theme.text-faint; vertical-alignment: center; }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+
+                    text: root.save-state == 2 ? "Saved" : root.save-state == 1 ? "Saving…" : "";
+
+                    font-size: 10.5px;
+
+                    font-weight: 600;
+
+                    color: root.save-state == 2 ? #9ad3a8 : Theme.text-faint;
+
+                    vertical-alignment: center;
+
+                }
+
+            }
+
+        }
+
+
 
     }
 
