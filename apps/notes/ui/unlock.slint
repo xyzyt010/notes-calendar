@@ -35,7 +35,7 @@ export component UnlockOverlay inherits Rectangle {
                 border-radius: 16px;
                 background: Theme.card-bg;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.border-strong;
                 drop-shadow-blur: 30px;
                 drop-shadow-color: #00000070;
                 card := VerticalLayout {
@@ -53,7 +53,7 @@ export component UnlockOverlay inherits Rectangle {
                             if root.mode == 1:
                                 IconLock { stroke-color: Theme.text; preferred-width: 56px; preferred-height: 56px; }
                             if root.mode == 0:
-                                IconBrand { stroke-color: Theme.text; preferred-width: 56px; preferred-height: 56px; }
+                                IconGhost { stroke-color: Theme.accent; preferred-width: 52px; preferred-height: 52px; }
                         }
                     }
                     Text {
@@ -78,7 +78,8 @@ export component UnlockOverlay inherits Rectangle {
                         border-radius: 10px;
                         background: transparent;
                         border-width: passwordInput.has-focus ? 2px : 1px;
-                        border-color: passwordInput.has-focus ? Theme.icon : Theme.border;
+                        border-color: passwordInput.has-focus ? Theme.accent : Theme.border;
+                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         passwordInput := TextInput {
                             x: 17px;
                             width: parent.width - 60px;
