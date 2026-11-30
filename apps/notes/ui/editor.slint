@@ -6,8 +6,11 @@ import {
     IconChevronLeft, IconPin, IconPinFilled, IconStar, IconStarFilled, IconArchive, IconArchiveArrowUp, IconTrash,
     IconUndo2, IconCopy, IconFolder, IconX, IconCircleCheck, IconPalette, IconMoreVert,
     IconImage, IconPencil, IconSquareCheck, IconFileText, IconSearch,
-    IconChevronUp, IconChevronDown, IconDownload, IconExternalLink,
+    IconChevronUp, IconChevronDown, IconDownload, IconExternalLink, IconDroplet,
 } from "../../shared-ui/icons.slint";
+import {
+    WebIconPin, WebIconArchive, WebIconTrash,
+} from "../../shared-ui/web-icons.slint";
 import {
     IconButton, FolderData, NoteImageData, ChecklistItemData, TextButton, NoteCheckBox,
 } from "../../shared-ui/components.slint";
@@ -138,18 +141,20 @@ export component EditorPane inherits Rectangle {
                 IconButton {
                     size: 36px;
                     clicked => { root.toggle-pin(); }
-                    if root.editor-pinned: IconPinFilled { stroke-color: Theme.accent; preferred-width: 19px; preferred-height: 19px; }
-                    if !root.editor-pinned: IconPin { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
+                    if root.editor-pinned: WebIconPin { stroke-color: Theme.accent; preferred-width: 20px; preferred-height: 20px; }
+                    if !root.editor-pinned: WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                 }
                 // Web .editor-head: favorite, archive, color, copy, trash.
                 IconButton { size: 36px; clicked => { root.toggle-favorite(); }
-                    if root.editor-favorite: IconStarFilled { stroke-color: Theme.accent; preferred-width: 19px; preferred-height: 19px; }
-                    if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
-                IconButton { size: 36px; clicked => { root.toggle-archive(); } IconArchive { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
-                IconButton { size: 36px; clicked => { root.copy-note(); } IconCopy { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
-                IconButton { size: 36px; clicked => { root.toggle-trash(); } IconTrash { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; } }
+                    if root.editor-favorite: IconStarFilled { stroke-color: Theme.accent; preferred-width: 20px; preferred-height: 20px; }
+                    if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.more-toggled(); } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.copy-note(); } IconCopy { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
             }
 
+            Rectangle { height: 1px; width: 100%; background: Theme.border; }
             Rectangle {
                     height: root.find-open ? 38px : 0px;
                     opacity: root.find-open ? 1.0 : 0.0;

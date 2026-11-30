@@ -581,7 +581,7 @@ export component MainWindow inherits Window {
                             hamburgerBtn := IconButton {
                                 size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.toggle-sidebar(); }
-                                WebIconMenu { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             brand := HorizontalLayout {
                                 visible: root.width > 720px;
@@ -618,8 +618,10 @@ export component MainWindow inherits Window {
                                 width: 40px;
                                 height: 40px;
                                 border-radius: 20px;
-                                background: Theme.accent;
-                                TouchArea {
+                                // Web .newbtn:hover filter:brightness(1.08) over .15s.
+                                background: newTa.has-hover ? #bcdbff : Theme.accent;
+                                animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                                newTa := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.new-note(); }
                                 }
@@ -636,7 +638,7 @@ export component MainWindow inherits Window {
                             IconButton {
                                 size: 40px; // web .iconbtn: 40px circle
                                 clicked => { root.lock-now(); }
-                                WebIconLogout { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             // webapp parity: topbar right holds only the New note (+) action;
                             // Settings + layout cycle live in the rail (see sidebar below).

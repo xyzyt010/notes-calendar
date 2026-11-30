@@ -36,8 +36,9 @@ export component UnlockOverlay inherits Rectangle {
                 background: Theme.card-bg;
                 border-width: 1px;
                 border-color: Theme.border-strong;
-                drop-shadow-blur: 30px;
-                drop-shadow-color: #00000070;
+                drop-shadow-blur: 80px;
+                drop-shadow-offset-y: 30px;
+                drop-shadow-color: #00000080;
                 card := VerticalLayout {
                     padding-left: 42px;
                     padding-right: 42px;
@@ -75,9 +76,9 @@ export component UnlockOverlay inherits Rectangle {
                     Rectangle { height: 4px; }
                     Rectangle {
                         height: 52px;
-                        border-radius: 10px;
+                        border-radius: 12px;
                         background: transparent;
-                        border-width: passwordInput.has-focus ? 2px : 1px;
+                        border-width: 1px;
                         border-color: passwordInput.has-focus ? Theme.accent : Theme.border;
                         animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         passwordInput := TextInput {
@@ -122,9 +123,9 @@ export component UnlockOverlay inherits Rectangle {
                     if root.mode == 0:
                         Rectangle {
                             height: 52px;
-                            border-radius: 10px;
+                            border-radius: 12px;
                             background: transparent;
-                            border-width: confirmInput.has-focus ? 2px : 1px;
+                            border-width: 1px;
                             border-color: confirmInput.has-focus ? Theme.icon : Theme.border;
                             confirmInput := TextInput {
                                 x: 17px;
@@ -156,7 +157,7 @@ export component UnlockOverlay inherits Rectangle {
                     Text {
                         height: 18px;
                         text: root.error;
-                        font-size: 13px;
+                        font-size: 12.5px;
                         color: Theme.danger;
                         wrap: word-wrap;
                     }

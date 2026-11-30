@@ -225,7 +225,7 @@ export component IconButton inherits Rectangle {
     background: root.selected
         ? Theme.icon-hover-bg
         : (ta.has-hover ? (root.danger ? Theme.danger-soft : Theme.icon-hover-bg) : transparent);
-    animate background { duration: 130ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -1084,9 +1084,9 @@ export component NoteCard inherits Rectangle {
             border-radius: 23px;
             border-width: 1px;
             border-color: Theme.border-strong;
-            drop-shadow-blur: 28px;
-            drop-shadow-offset-y: 4px;
-            drop-shadow-color: #00000060;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: #00000090;
             VerticalLayout {
                 padding-top: 8px;
                 padding-bottom: 8px;
@@ -1110,8 +1110,8 @@ export component NoteCard inherits Rectangle {
                                 border-radius: 6px;
                                 animate width, height, x, y { duration: 120ms; }
                                 background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
-                                border-width: root.note.color-index == idx ? 2px : 1px;
-                                border-color: root.note.color-index == idx ? Theme.text : Theme.border;
+                                border-width: 1.5px;
+                                border-color: root.note.color-index == idx ? Theme.text : transparent;
                             }
                         }
                 }
@@ -1132,8 +1132,8 @@ export component NoteCard inherits Rectangle {
                                 border-radius: 6px;
                                 animate width, height, x, y { duration: 120ms; }
                                 background: Theme.note-color(idx);
-                                border-width: root.note.color-index == idx ? 2px : 1px;
-                                border-color: root.note.color-index == idx ? Theme.text : Theme.border;
+                                border-width: 1.5px;
+                                border-color: root.note.color-index == idx ? Theme.text : transparent;
                             }
                         }
                 }
@@ -1151,9 +1151,9 @@ export component NoteCard inherits Rectangle {
             border-radius: 5px;
             border-width: 1px;
             border-color: Theme.border-strong;
-            drop-shadow-blur: 28px;
-            drop-shadow-offset-y: 4px;
-            drop-shadow-color: #00000060;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: #00000090;
             VerticalLayout {
                 padding: 8px;
                 spacing: 4px;
@@ -1212,7 +1212,7 @@ export component TextButton inherits Rectangle {
     background: root.text-only
         ? (ta.has-hover ? Theme.icon-hover-bg : transparent)
         : root.accent
-            ? Theme.accent
+            ? (ta.has-hover ? #bcdbff : Theme.accent)
             : root.danger
             ? (ta.has-hover ? Theme.danger-soft : Theme.danger-soft)
             : (root.emphasis
@@ -1220,7 +1220,7 @@ export component TextButton inherits Rectangle {
                 : (ta.has-hover ? Theme.surface-3 : Theme.surface-2));
     border-width: root.emphasis ? 1px : 0px;
     border-color: Theme.border;
-    animate background { duration: 150ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 
