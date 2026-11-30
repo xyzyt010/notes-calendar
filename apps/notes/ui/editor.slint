@@ -38,6 +38,8 @@ export component EditorPane inherits Rectangle {
     in-out property <int> mode: 0;                 // 0 write · 1 split · 2 read
     in-out property <bool> checklist-mode: false;
     in-out property <bool> find-open: false;
+    // Web #colorPop state (editor-head droplet).
+    in-out property <bool> color-pop-open: false;
     in-out property <string> find-query: "";
     in-out property <int> find-count: 0;
     in-out property <int> find-index: 0;
@@ -149,7 +151,7 @@ export component EditorPane inherits Rectangle {
                     if root.editor-favorite: IconStarFilled { stroke-color: Theme.accent; preferred-width: 20px; preferred-height: 20px; }
                     if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.more-toggled(); } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.copy-note(); } IconCopy { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
             }
@@ -549,6 +551,78 @@ export component EditorPane inherits Rectangle {
 
 
     }
+
+    // Web #colorPop: 12 swatches in two rows, no extra chrome.
+    if root.color-pop-open:
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            TouchArea { clicked => { root.color-pop-open = false; } }
+            Rectangle {
+                x: max(8px, parent.width - 250px);
+                y: 76px;
+                width: 232px;
+                background: Theme.surface;
+                border-radius: 23px;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 32px;
+                drop-shadow-offset-y: 12px;
+                drop-shadow-color: #00000090;
+                VerticalLayout {
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for idx[i] in [0, 1, 2, 3, 4, 5]:
+                            Rectangle {
+                                width: 20px;
+                                height: 28px;
+                                border-radius: 6px;
+                                background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
+                                swTa1 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
+                                Rectangle {
+                                    width: swTa1.has-hover ? 23px : 20px;
+                                    height: swTa1.has-hover ? 32px : 28px;
+                                    x: swTa1.has-hover ? -1.5px : 0px;
+                                    y: swTa1.has-hover ? -2px : 0px;
+                                    border-radius: 6px;
+                                    background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
+                                    border-width: 1.5px;
+                                    border-color: root.current-color-index == idx ? Theme.text : transparent;
+                                    animate width, height, x, y { duration: 120ms; }
+                                }
+                            }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for idx[i] in [6, 7, 8, 9, 10, 11]:
+                            Rectangle {
+                                width: 20px;
+                                height: 28px;
+                                border-radius: 6px;
+                                background: Theme.note-color(idx);
+                                swTa2 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
+                                Rectangle {
+                                    width: swTa2.has-hover ? 23px : 20px;
+                                    height: swTa2.has-hover ? 32px : 28px;
+                                    x: swTa2.has-hover ? -1.5px : 0px;
+                                    y: swTa2.has-hover ? -2px : 0px;
+                                    border-radius: 6px;
+                                    background: Theme.note-color(idx);
+                                    border-width: 1.5px;
+                                    border-color: root.current-color-index == idx ? Theme.text : transparent;
+                                    animate width, height, x, y { duration: 120ms; }
+                                }
+                            }
+                    }
+                }
+            }
+        }
 
     // NOTE: in-editor color/folder popovers were removed: they were dead UI
     // (nothing ever set the open flags); color + folder live in the More
