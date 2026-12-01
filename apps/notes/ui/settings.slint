@@ -179,9 +179,9 @@ export component SettingsView inherits Rectangle {
                 Text { text: "Applies to Notes, Archive and Trash."; font-size: 11.5px; color: Theme.text-faint; }
                 HorizontalLayout {
                     spacing: 8px;
-                    for choice[i] in [0, 1, 2, 3, 4]:
+                    for choice[i] in [0, 1, 2, 3, 4, 5, 6]:
                         Rectangle {
-                            width: (parent.width - 32px) / 5;
+                            width: (parent.width - 32px) / 7;
                             height: 94px;
                             border-radius: Theme.r-md;
                             background: Theme.card-bg;
@@ -224,16 +224,20 @@ export component SettingsView inherits Rectangle {
                                         Rectangle { x: 22px; y: 2px; width: 22px; height: 26px; border-radius: 2px; background: Theme.surface-2; }
                                         Rectangle { x: 25px; y: 6px; width: 16px; height: 2px; border-radius: 1px; background: Theme.text-faint; }
                                         Rectangle { x: 25px; y: 12px; width: 12px; height: 2px; border-radius: 1px; background: Theme.text-faint; }
-                                }
+                                 if choice == 6:
+                                     Rectangle { x: 0px; y: 0px; width: 17px; height: 30px; border-radius: 2px; background: Theme.surface-3; }
+                                     Rectangle { x: 19px; y: 0px; width: 1px; height: 30px; background: Theme.border-strong; }
+                                     Rectangle { x: 22px; y: 2px; width: 22px; height: 26px; border-radius: 2px; background: Theme.surface-2; }
+                                     Rectangle { x: 25px; y: 6px; width: 16px; height: 2px; border-radius: 1px; background: Theme.accent; }                                }
                                 Text {
-                                    text: choice == 0 ? "Keep" : choice == 1 ? "Notion" : choice == 2 ? "Obsidian" : choice == 3 ? "Neomorph" : choice == 4 ? "3D graph" : "Web";
+                                    text: choice == 0 ? "Keep" : choice == 1 ? "Notion" : choice == 2 ? "Obsidian" : choice == 3 ? "Neomorph" : choice == 4 ? "3D graph" : choice == 5 ? "Web" : "Web exact";
                                     font-size: 11px;
                                     font-weight: 600;
                                     color: Theme.text;
                                     horizontal-alignment: center;
                                 }
                                 Text {
-                                    text: choice == 0 ? "Masonry cards, drag to reorder" : choice == 1 ? "Page rows, single column" : choice == 2 ? "Vault list, full text" : choice == 3 ? "Soft extruded cards" : choice == 4 ? "Note universe, spatial" : "List pane + editor pane";
+                                    text: choice == 0 ? "Masonry cards, drag to reorder" : choice == 1 ? "Page rows, single column" : choice == 2 ? "Vault list, full text" : choice == 3 ? "Soft extruded cards" : choice == 4 ? "Note universe, spatial" : choice == 5 ? "List pane + editor pane" : "Web exact: pin-only hover, 900px";
                                     font-size: 8.5px;
                                     color: Theme.text-faint;
                                     horizontal-alignment: center;

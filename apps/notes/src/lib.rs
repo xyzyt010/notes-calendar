@@ -83,6 +83,7 @@ impl Prefs {
             "neo" => 3,
             "graph" => 4,
             "web" => 5,
+            "webexact" => 6,
             _ => 0,
         }
     }
@@ -2979,7 +2980,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_layout_selected(move |idx: i32| {
-            let layout = match idx { 1 => "notion", 2 => "obsidian", 3 => "neo", 4 => "graph", 5 => "web", _ => "keep" };
+            let layout = match idx { 1 => "notion", 2 => "obsidian", 3 => "neo", 4 => "graph", 5 => "web", 6 => "webexact", _ => "keep" };
             {
                 let mut s = st.borrow_mut();
                 s.prefs.layout = layout.to_string();
@@ -2990,7 +2991,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             refresh_list(&st, &ui2);
             if idx == 2 { refresh_vault(&st, &ui2); }
             if idx == 4 { refresh_graph(&st, &ui2); }
-            toast(&ui2, match idx { 1 => "Notion layout", 2 => "Obsidian layout", 3 => "Neomorph layout", 4 => "3D graph layout", 5 => "Web split layout", _ => "Keep layout" });
+            toast(&ui2, match idx { 1 => "Notion layout", 2 => "Obsidian layout", 3 => "Neomorph layout", 4 => "3D graph layout", 5 => "Web split layout", 6 => "Web exact layout", _ => "Keep layout" });
         });
     }
 

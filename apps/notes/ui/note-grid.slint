@@ -13,6 +13,7 @@ export component NoteListPanel inherits Rectangle {
     in property <[NoteData]> notes: [];
     in property <bool> list-view: false;
     in property <int> layout-style: 0;
+    in property <bool> pure-web: false;
     in property <int> density: 1;
     in property <int> preview-lines: 5;
     in property <bool> show-dates: true;
@@ -199,6 +200,7 @@ export component NoteListPanel inherits Rectangle {
 
                 for note[i] in root.pinned-notes:
                     NoteCard {
+                        pure-web: root.pure-web;
                         note: note;
                         x: root.layout-style == 1 ? root.row-x : root.board-lefts[i];
                         width: root.layout-style == 1 ? root.row-w : root.pin-w;
@@ -254,6 +256,7 @@ export component NoteListPanel inherits Rectangle {
 
                 for note[i] in root.notes:
                     NoteCard {
+                        pure-web: root.pure-web;
                         note: note;
                         x: root.layout-style == 1 ? root.row-x : root.board-lefts[root.pin-count + i];
                         width: root.layout-style == 1 ? root.row-w : root.notes-w;

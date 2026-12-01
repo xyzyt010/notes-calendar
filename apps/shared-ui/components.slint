@@ -577,6 +577,7 @@ export component CardActions inherits HorizontalLayout {
     in property <bool> pinned: false;
     in property <int> density: 1;   // web --card-act: 28/32/36, phone 30
     in property <bool> compact: false;
+    in property <bool> pure-web: false;
     private property <length> act-size: root.compact ? 30px : root.density == 0 ? 28px : root.density == 2 ? 36px : 32px;
     private property <length> act-ico: root.compact ? 16px : root.density == 0 ? 16px : root.density == 2 ? 18px : 17px;
     in-out property <bool> actions-visible: true;
@@ -613,7 +614,21 @@ export component CardActions inherits HorizontalLayout {
         }
     if !root.compact && (root.show-date || root.image-count > 0):
         Rectangle {}
-            if root.active-view == 4:
+            if root.pure-web:
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton {
+                        size: root.act-size;
+                        opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
+                        clicked => { if root.actions-visible { root.pin-toggled(); } }
+                        if root.pinned:
+                            WebIconPin { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                        if !root.pinned:
+                            WebIconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                    }
+                }
+
+            if !root.pure-web && root.active-view == 4:
                 HorizontalLayout {
                     spacing: 4px;
                     opacity: root.actions-visible ? 1.0 : 0.0;
@@ -629,7 +644,7 @@ export component CardActions inherits HorizontalLayout {
                         IconTrash { stroke-color: Theme.danger; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
-            if root.active-view == 3:
+            if !root.pure-web && root.active-view == 3:
                 HorizontalLayout {
                     spacing: 4px;
                     opacity: root.actions-visible ? 1.0 : 0.0;
@@ -654,7 +669,7 @@ export component CardActions inherits HorizontalLayout {
                         IconTrash { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
-            if root.active-view != 3 && root.active-view != 4:
+            if !root.pure-web && root.active-view != 3 && root.active-view != 4:
                 HorizontalLayout {
                     spacing: 4px;
                     // No group fade: web .card-pin.pinned stays visible
@@ -688,6 +703,7 @@ export component CardActions inherits HorizontalLayout {
                         WebIconTrash { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
+            if !root.pure-web:
             IconButton {
                 size: root.act-size;
                 opacity: root.actions-visible ? 1.0 : 0.0;
@@ -707,6 +723,7 @@ export component NoteCard inherits Rectangle {
     in-out property <bool> selected: false;
     in property <bool> fixed-height: false;   // Keep style: exact 170px like the webapp
     in property <bool> drag-enabled: false;
+    in property <bool> pure-web: false;
     in property <bool> drag-active: false;    // this card is the one being dragged (render as placeholder)
     callback clicked();
     callback double-clicked();
@@ -954,6 +971,7 @@ export component NoteCard inherits Rectangle {
                     }
                 Rectangle {}
                 CardActions {
+                    pure-web: root.pure-web;
                     active-view: root.active-view;
                     pinned: root.note.pinned;
                     density: root.density;
@@ -972,6 +990,7 @@ export component NoteCard inherits Rectangle {
 
         if !root.compact:
             CardActions {
+                pure-web: root.pure-web;
                 active-view: root.active-view;
                 pinned: root.note.pinned;
                 density: root.density;
@@ -1052,6 +1071,7 @@ export component NoteCard inherits Rectangle {
                         horizontal-alignment: right;
                     }
                 CardActions {
+                    pure-web: root.pure-web;
                     active-view: root.active-view;
                     pinned: root.note.pinned;
                     density: root.density;
