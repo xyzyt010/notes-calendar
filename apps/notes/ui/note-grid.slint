@@ -125,7 +125,7 @@ export component NoteListPanel inherits Rectangle {
 
             canvas := Rectangle {
                 x: 0;
-                y: 0;
+                y: root.pure-web ? 8px : 0px; // web .list-scroll padding: 8px 10px 24px
                 width: 100%;
                 // Web .grid rows are 170px + 12px gap in pure-web mode; the Keep
                 // canvas-height would clip them.

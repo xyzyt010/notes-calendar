@@ -1099,7 +1099,7 @@ export component MainWindow inherits Window {
                                         VerticalLayout {
                                             padding-left: 10px;
                                             padding-right: 10px;
-                                            padding-top: 8px;
+                                            padding-top: 0px; // web .list-pane: no top padding
                                                                                                                                 // Web .list-header in the split list pane.
                                             Text {
                                                 text: root.active-view == 0 ? (root.active-folder != "" ? "FOLDER" : (root.active-tag != "" ? "# " + root.active-tag.to-uppercase() : "ALL NOTES")) : root.active-view == 1 ? "PINNED" : root.active-view == 2 ? "FAVORITES" : root.active-view == 3 ? "ARCHIVE" : "TRASH";
