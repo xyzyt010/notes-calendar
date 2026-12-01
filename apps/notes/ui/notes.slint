@@ -474,7 +474,7 @@ export component MainWindow inherits Window {
     changed dark => { Theme.dark = root.dark; }
     changed neo => { Theme.neo = root.neo; }
     changed has-note => {
-        if root.has-note && !root.compact && root.layout-style != 5 { root.modal-showing = true; }
+        if root.has-note && !root.compact && root.layout-style != 5 && root.layout-style != 6 { root.modal-showing = true; }
     }
     changed rail-inside => {
         if root.rail-inside { railOpenTimer.restart(); } else { railCloseTimer.restart(); }

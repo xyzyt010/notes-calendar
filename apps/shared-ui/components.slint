@@ -759,11 +759,10 @@ export component NoteCard inherits Rectangle {
 
     height: root.compact ? 68px : (root.fixed-height ? 170px : root.note.card-height);
     border-radius: root.compact ? 8px : Theme.neo ? 14px : Theme.r-lg;
-    // Web parity: uncoloured notes have no fill (they read as the page);
-    // coloured notes carry their fill and no border. The drag ghost adds
-    // a fill back for the floating copy (see note-grid).
-    background: Theme.neo ? Theme.neo-card : (root.compact && ta.has-hover && root.note.color-index == 0 ? Theme.surface-2 : (root.note.color-index == 0 ? transparent : Theme.note-color(root.note.color-index)));
-    border-width: (Theme.neo || root.compact) ? 0px : ((root.drag-active || root.selected) ? 1px : (root.note.color-index == 0 ? 1px : 0px));
+    // Web .card: background is always var(--surface) (#1b1c1d); a note colour
+    // only swaps the inline background and keeps the 1px --border.
+    background: Theme.neo ? Theme.neo-card : (root.compact && ta.has-hover && root.note.color-index == 0 ? Theme.surface-2 : (root.note.color-index == 0 ? Theme.card-bg : Theme.note-color(root.note.color-index)));
+    border-width: (Theme.neo || root.compact) ? 0px : 1px; // web .card always carries a 1px border
     border-color: root.drag-active ? Theme.accent : (root.selected ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border));
     animate background { duration: 130ms; }
     animate border-color { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }

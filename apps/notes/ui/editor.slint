@@ -217,6 +217,10 @@ export component EditorPane inherits Rectangle {
             vertical-stretch: 1;
 
             // Web ::-webkit-scrollbar: 10px wide, surface-3 thumb, radius 5.
+            // The web gutter is reserved: .editor-body clientWidth == scrollWidth
+            // and the scrollbar occupies its own 10px column, so the body text
+            // never runs under the thumb. Mirror that by inset-ing the scroll
+            // column and narrowing the flickable by the same 10px.
             Rectangle {
                 x: parent.width - 10px;
                 y: 0px;
@@ -234,10 +238,14 @@ export component EditorPane inherits Rectangle {
                 }
             }
             bodyScroll := Flickable {
-                width: parent.width;
+                width: parent.width - 10px;
                 height: parent.height;
                 content-width: self.width;
-                content-height: bodyArea.preferred-height + 150px;
+                // Web: no phantom tail — .editor-body only scrolls when its
+                // content is taller than the viewport (scrollH == clientH for
+                // the seeded 20-word note). The +150px slack invented scroll
+                // range the web never shows.
+                content-height: bodyArea.preferred-height;
 
                 bodyArea := VerticalLayout {
                     x: 0;

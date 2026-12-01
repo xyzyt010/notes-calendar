@@ -1,0 +1,74 @@
+# Notes parity log — native (Rust/Slint) vs deployed web (`suite-web :8760`)
+
+Reference frontend: `web/suite/static/notes.html` (served by `suite-web` on the Linux Mint VM
+`hs01@192.168.1.12:8760`, login `admin`/`admin`). Native reference: `apps/notes` (layout 6 = "Web exact").
+
+Loop contract: every page/section is compared 3× in fresh data dirs and fresh Xvfb displays, native
+screenshots hashed (md5) and asserted to reproduce bit-identically across rounds; web side captured
+via headless Chrome CDP with `getComputedStyle`/`getBoundingClientRect` probes.
+
+## v1.1.31 — verified fixes (all 3× reproduced)
+
+| # | Surface | Delta | Fix | Evidence |
+|---|---|---|---|---|
+| 1 | Layout 6 note open | Selecting a note raised the Keep modal editor (scrim + centred card) over the correct inline split editor | `notes.slint:477` now excludes layout 6 as well as 5 | native board `dabdd2256…`, editor `f07bd2cab…` identical ×3; `scrim_over_board=false`; OCR of the editor band shows the note |
+| 2 | Cards | Uncoloured cards were `transparent`; web `.card` is `--surface` `#1b1c1d` | `components.slint:766` uses `Theme.card-bg`; border width now always 1px like web | board list-pane `#1b1c1d` fill = 54,259 px, red card `#5c2b29` = 14,685 px |
+| 3 | Editor scroll | `content-height + 150px` invented scroll range; thumb overlapped text | `editor.slint` `content-height: bodyArea.preferred-height`, `bodyScroll.width: parent.width - 10px` | native `02-editor` hash changed `8167c6f2…` → `0591ffda…`, reproduced ×3 (verifier B) |
+| 4 | Editor placeholder | 20px/500 placeholder vs web 27px/600 | `editor.slint` placeholder typography matched | verifier B, 3× |
+
+## v1.1.32 candidate (implemented, VM verification pending — VM was unreachable)
+
+- Pure-web 900px breakpoint: `notes.slint` now hides the board pane in layout 6 when compact and shows
+  the web `.empty-editor` full width (web `@media (max-width:900px)` hides `.sidebar,.list-pane`).
+- Pure-web board grid: `note-grid.slint` now renders the web `.grid` — no composer card (the web app
+  has no "Take a note" shell at all), one flat auto-fill grid (`minmax(158px,1fr)`, gap 12px, 170px rows,
+  pinned notes first) instead of the Keep masonry + PINNED/OTHERS headers.
+- Pure-web empty list: web `.empty-list` copy and padding.
+
+## Dispositioned deltas (measured, intentionally not "fixed")
+
+- **Login/unlock**: the web app gates on suite auth (`/api/auth/login`, username+password). The native
+  app is a local SQLite client and has no server to authenticate against; its equivalent gate is the
+  vault `UnlockOverlay` (AES-256-GCM, on-device). Restyling the overlay to the web login card is
+  feasible; adding a real username/password login to the native app would require inventing a
+  credential store and is not a parity fix. See "Login/unlock" below.
+- **Board list scrollbar**: the web list scrolls with a 10px `--surface-3` thumb. A Slint equivalent on
+  the board breaks the layout-binding loop (board height is a Rust-computed canvas), so only the editor
+  body carries a custom thumb; the board keeps platform scrolling.
+- **Rail/drawer under 900px**: the web removes the sidebar entirely; the native app keeps its 64px rail.
+  Layout 6 now hides the list pane, the rail is still shown (native affordance).
+
+## Login/unlock surface (measured)
+
+Web `#login` (from `notes.html`): full-screen `radial-gradient(900px 500px at 50% -10%, #0b326e33)`,
+380px card `--surface` + 1px `--border-strong` + radius 16px + `0 30px 80px #00000080`, padding 36/34,
+52px accent-stroked logo, `Notes` 24px/600/-0.3px, `Sign in to your private, local-first notes`
+13px dim, two 44px `--surface-2` inputs (focus → accent border, .15s), 44px accent submit (700,
+`--on-accent`, `filter:brightness(1.08)` .15s), `.login-err` 12.5px danger with 18px reservation.
+Native `unlock.slint` matches card geometry/inputs/submit/error reservation; it is a vault unlock
+(password only) and shows no username field, and the web app's logout→login loop has no native
+counterpart (there is no session).
+
+---
+
+## Live-DB incident (2026-12-01, needs recovery decision)
+
+`/tmp/parity_web.sh` (a side-by-side capture harness) swapped the live `suite.db` for a fixture and
+intended to restore it. It deleted `suite.db-wal`/`suite.db-shm` **before stopping the service**, so the
+WAL's un-checkpointed pages (the live notes) were lost and the restore brought back only the main-file
+snapshot, whose notes table was empty.
+
+What was in the DB before: the deployed board captured at 08:19 IST the same day
+(`/tmp/keep-shot/fbweb-r1/00-board.png`) reads `Local-first · Private 11 notes`: 3 parity fixtures plus
+the user's 8 notes (`Welcome to Notes` + `Untitled` ×4 dated 13 Nov 2026 + 3 more).
+
+Evidence preserved: `/tmp/db-incident-evidence/` (post-incident `suite.db` and the pre-swap main-file
+snapshot). No `suite.db` backup existed on the VM.
+
+Recovery path prepared: `/tmp/recover_wal.py` carves a deleted WAL out of raw device free space
+(needs one root command, see chat). After recovery, replay the carved WAL onto a copy of the preserved
+snapshot before touching the live DB again.
+
+Guard added: the destructive script is disabled (`/tmp/parity_web.DISABLED-DESTRUCTIVE.sh`); web-side
+captures must use a local `suite-web` on another port with its own DB, and the live service is
+read-only from now on.
