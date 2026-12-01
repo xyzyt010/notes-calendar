@@ -472,6 +472,9 @@ export component MainWindow inherits Window {
         }
     }
     changed dark => { Theme.dark = root.dark; }
+    changed layout-style => {
+        if root.pure-web && !root.compact { root.drawer-width = 264px; root.sidebar-open = true; }
+    }
     changed neo => { Theme.neo = root.neo; }
     changed has-note => {
         if root.has-note && !root.compact && root.layout-style != 5 && root.layout-style != 6 { root.modal-showing = true; }
@@ -480,8 +483,10 @@ export component MainWindow inherits Window {
         if root.rail-inside { railOpenTimer.restart(); } else { railCloseTimer.restart(); }
     }
     changed rail-expanded => {
-        if !root.compact { root.drawer-width = root.rail-expanded ? 280px : 64px; }
+        if !root.compact { root.drawer-width = root.rail-expanded ? (root.pure-web ? 264px : 280px) : (root.pure-web ? 264px : 64px); }
     }
+    // Web parity: the drawer is a fixed 264px column (never a 64px rail).
+    init => { if root.pure-web && !root.compact { root.drawer-width = 264px; root.sidebar-open = true; } }
 
     modalHideTimer := Timer {
         interval: 210ms;
