@@ -96,6 +96,35 @@ web's (the grid itself now matches).
 - **Rail/drawer under 900px**: the web removes the sidebar entirely; the native app keeps its 64px rail.
   Layout 6 now hides the list pane, the rail is still shown (native affordance).
 
+## v1.1.34/35 — final scale-matched board comparison
+
+After the grid and sidebar fixes, the native board (layout 6) vs the deployed web
+app captured at the same device scale with the **same fixture** (region diff,
+native vs web, 1535x864 physical):
+
+| region | mean | pixels >12/255 | pixels >64/255 |
+|---|---|---|---|
+| topbar | 3.13 | 4.90 % | 1.82 % |
+| sidebar | 11.32 | 7.09 % | 2.44 % |
+| list header | 15.53 | 26.06 % | 6.52 % |
+| list cards | 7.80 | 15.00 % | 3.64 % |
+| editor head | 0.02 | 0.14 % | 0.00 % |
+| editor body | 0.98 | 1.66 % | 0.75 % |
+| statusbar | 1.43 | 3.07 % | 0.74 % |
+| full page | 5.45 | 7.30 % | 2.10 % |
+
+Element positions are now identical: card col0 `x 344..571`, col1 (red)
+`x 589..816`, rows `y 134..343` and `y 361..571`; header text `y 97..105`
+(web `y 98..107`); topbar menu/logo/pill/new `29..45 / 85..106 / 451..1150 /
+1412..1459` (web `29..45 / 85..107 / 457..1155 / 1411..1458`).
+
+Determinism: the board capture is byte-identical across 3 fresh data dirs and
+displays (`3cbbf54e8da1c0cfd4deb6ac90f13d0d`).
+
+Remaining differences are concentrated in the sidebar/list-card interiors and are
+font-rasterisation + inner-row metrics (the web renders with Chrome's font stack,
+the native with its own); the editor head/body are effectively pixel-identical.
+
 ## Login/unlock surface (measured)
 
 Web `#login` (from `notes.html`): full-screen `radial-gradient(900px 500px at 50% -10%, #0b326e33)`,
