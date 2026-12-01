@@ -570,7 +570,12 @@ export component EditorPane inherits Rectangle {
 
                     font-weight: 600;
 
+                    // Web .save-state { transition: all } - the label fades
+                    // between --text-faint (Saving…) and #9ad3a8 (Saved)
+                    // instead of popping.
                     color: root.save-state == 2 ? #9ad3a8 : Theme.text-faint;
+
+                    animate color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
                     vertical-alignment: center;
 

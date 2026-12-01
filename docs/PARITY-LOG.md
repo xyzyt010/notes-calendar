@@ -16,6 +16,29 @@ via headless Chrome CDP with `getComputedStyle`/`getBoundingClientRect` probes.
 | 3 | Editor scroll | `content-height + 150px` invented scroll range; thumb overlapped text | `editor.slint` `content-height: bodyArea.preferred-height`, `bodyScroll.width: parent.width - 10px` | native `02-editor` hash changed `8167c6f2…` → `0591ffda…`, reproduced ×3 (verifier B) |
 | 4 | Editor placeholder | 20px/500 placeholder vs web 27px/600 | `editor.slint` placeholder typography matched | verifier B, 3× |
 
+## Topbar geometry — measured against the deployed DOM (verifier A probes)
+
+Baseline measured with `tools/geometry_audit.py` on the captured native board
+(`tmp_verB/shots/verB-native-r2/01-board.png`) vs the web capture
+(`tmp_verB/shots/verB-mirror-r1/01-board.png`); web values are the deployed DOM
+`getBoundingClientRect` probes:
+
+| element | native (pre-fix) | web | delta |
+|---|---|---|---|
+| hamburger icon | x 32..47 | x 23..36 | +9px right |
+| logo glyph | x 83..104 | x 68..85 | +15px right |
+| search pill | x 458..1158, **701px** wide | x 519..1078, 560px | −61px left, 141px too wide |
+| new-note button | x 1410..1457, 48px | x 1436..1474, 39px | −26px left |
+| topbar background | `#1b1c1d` (`--surface`) | `#131314` (transparent, inherits `--bg`) | filled bar the web does not have |
+| first card | x 276..547 (272w) × y 149..356 (208h) | grid col 183.5w × 170h | card + composer layout does not match `.grid` |
+| statusbar | ink at x 28..117 | text-faint "Local-first · Private … N notes" | (probe tolerance — re-measure) |
+
+Fix applied in v1.1.32: topbar background `Theme.bg`, padding `0 12px 0 10px`, gap 8px,
+`.logo` padding 6px + `letter-spacing -0.2px`, search `min(560px, 46vw)`, `.newbtn`
+`margin-left: 2px`, and the save-state label now animates its colour (web
+`.save-state { transition: all }`). Re-measure with `tools/geometry_audit.py` on the
+next VM run.
+
 ## v1.1.32 candidate (implemented, VM verification pending — VM was unreachable)
 
 - Pure-web 900px breakpoint: `notes.slint` now hides the board pane in layout 6 when compact and shows
