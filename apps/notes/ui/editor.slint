@@ -38,6 +38,13 @@ export component EditorPane inherits Rectangle {
     in-out property <int> mode: 0;                 // 0 write · 1 split · 2 read
     in-out property <bool> checklist-mode: false;
     in-out property <bool> find-open: false;
+    private property <bool> copy-flash: false;
+    // Web copy feedback: the copy button stays accent for 900ms.
+    copyTimer := Timer {
+        interval: 900ms;
+        running: root.copy-flash;
+        triggered => { root.copy-flash = false; }
+    }
     // Web #colorPop state (editor-head droplet).
     in-out property <bool> color-pop-open: false;
     in-out property <string> find-query: "";
@@ -152,7 +159,7 @@ export component EditorPane inherits Rectangle {
                     if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.copy-note(); } IconCopy { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
             }
 
@@ -209,6 +216,23 @@ export component EditorPane inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
 
+            // Web ::-webkit-scrollbar: 10px wide, surface-3 thumb, radius 5.
+            Rectangle {
+                x: parent.width - 10px;
+                y: 0px;
+                width: 10px;
+                height: parent.height;
+                background: transparent;
+                visible: bodyScroll.content-height > bodyScroll.height;
+                Rectangle {
+                    width: 10px;
+                    height: min(parent.height, parent.height * bodyScroll.height / bodyScroll.content-height);
+                    y: max(0px, min(parent.height - self.height,
+                        -bodyScroll.content-y / max(1px, bodyScroll.content-height - bodyScroll.height) * (parent.height - self.height)));
+                    border-radius: 5px;
+                    background: Theme.surface-3;
+                }
+            }
             bodyScroll := Flickable {
                 width: parent.width;
                 height: parent.height;
