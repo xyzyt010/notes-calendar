@@ -89,7 +89,7 @@ export component NoteListPanel inherits Rectangle {
     callback composer-checklist-remove-item(int);
     callback composer-remove-pending-image(string);
 
-    private property <length> composer-space: composerWrap.preferred-height + 40px;
+    private property <length> composer-space: root.pure-web ? 0px : (composerWrap.preferred-height + 40px);
 
     background: Theme.bg;
     clip: true;
@@ -107,6 +107,13 @@ export component NoteListPanel inherits Rectangle {
     private property <length> row-w: min(900px, root.width);
     private property <length> row-x: root.layout-style == 1 ? (root.width - root.row-w) / 2 : 0px;
     private property <int> tot: root.pinned-notes.length + root.notes.length;
+    // Web .grid: repeat(auto-fill, minmax(158px, 1fr)) with 12px gap and
+    // 170px rows, pinned notes first in one flat list.
+    private property <int> web-cols: max(1, floor((root.width + 12px) / (158px + 12px)));
+    private property <length> web-card-w: (root.width - 12px * (web-cols - 1)) / web-cols;
+    private property <int> web-total: root.pinned-notes.length + root.notes.length;
+    private property <int> web-rows: max(1, (web-total + web-cols - 1) / web-cols);
+    private property <length> web-grid-h: web-rows * (170px + 12px) - 12px;
 
     VerticalLayout {
         // Web .list-header is rendered by the caller above this panel.
@@ -114,17 +121,20 @@ export component NoteListPanel inherits Rectangle {
             vertical-stretch: 1;
             mouse-drag-pan-enabled: false;
             content-width: self.width;
-            content-height: root.canvas-height + root.composer-space;
+            content-height: root.pure-web ? max(root.web-grid-h, root.composer-space) : (root.canvas-height + root.composer-space);
 
             canvas := Rectangle {
                 x: 0;
                 y: 0;
                 width: 100%;
-                height: root.canvas-height + root.composer-space;
+                // Web .grid rows are 170px + 12px gap in pure-web mode; the Keep
+                // canvas-height would clip them.
+                height: root.pure-web ? max(root.web-grid-h, root.composer-space) : (root.canvas-height + root.composer-space);
                 clip: true;
 
                 // composer (web .new-note-shell: padding 12px 0 28px, centred 600px)
                 composerWrap := HorizontalLayout {
+                    visible: !root.pure-web;
                     x: 0;
                     y: 12px;
                     width: 100%;
@@ -161,8 +171,9 @@ export component NoteListPanel inherits Rectangle {
                 }
 
                 // section labels (Keep style: 14px / 500, text-dim)
-                if root.pinned-section && root.pinned-notes.length > 0:
+                if root.pinned-section && root.pinned-notes.length > 0 && !root.pure-web:
                     Text {
+                        visible: !root.pure-web;
                         x: 8px + root.row-x;
                         y: root.composer-space + 10px;
                         height: 20px;
@@ -172,8 +183,9 @@ export component NoteListPanel inherits Rectangle {
                         color: Theme.text-dim;
                         vertical-alignment: center;
                     }
-                if root.pinned-section && root.pinned-notes.length > 0 && root.notes.length > 0:
+                if root.pinned-section && root.pinned-notes.length > 0 && root.notes.length > 0 && !root.pure-web:
                     Text {
+                        visible: !root.pure-web;
                         x: 8px + root.row-x;
                         y: root.composer-space + root.pin-block-h + 10px;
                         height: 20px;
@@ -182,6 +194,44 @@ export component NoteListPanel inherits Rectangle {
                         font-weight: 500;
                         color: Theme.text-dim;
                         vertical-alignment: center;
+                    }
+
+                // Web .grid (pure-web): flat auto-fill grid, 170px rows, pinned first.
+                if root.pure-web:
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: parent.height;
+                        clip: true;
+                        for note[i] in root.pinned-notes:
+                            NoteCard {
+                                pure-web: true;
+                                note: note;
+                                fixed-height: true;
+                                show-date: root.show-dates;
+                                selected: note.id == root.selected-id;
+                                preview-lines: root.preview-lines;
+                                x: mod(i, root.web-cols) * (root.web-card-w + 12px);
+                                y: floor(i / root.web-cols) * (170px + 12px);
+                                width: root.web-card-w;
+                                clicked => { root.card-clicked(note.id); }
+                                pin-toggled => { root.pin-toggled(note.id); }
+                            }
+                        for note[i] in root.notes:
+                            NoteCard {
+                                pure-web: true;
+                                note: note;
+                                fixed-height: true;
+                                show-date: root.show-dates;
+                                selected: note.id == root.selected-id;
+                                preview-lines: root.preview-lines;
+                                x: mod(root.pinned-notes.length + i, root.web-cols) * (root.web-card-w + 12px);
+                                y: floor((root.pinned-notes.length + i) / root.web-cols) * (170px + 12px);
+                                width: root.web-card-w;
+                                clicked => { root.card-clicked(note.id); }
+                                pin-toggled => { root.pin-toggled(note.id); }
+                            }
                     }
 
                 // drop-target indicator
@@ -200,6 +250,7 @@ export component NoteListPanel inherits Rectangle {
 
                 for note[i] in root.pinned-notes:
                     NoteCard {
+                        visible: !root.pure-web;
                         pure-web: root.pure-web;
                         note: note;
                         x: root.layout-style == 1 ? root.row-x : root.board-lefts[i];
@@ -256,6 +307,7 @@ export component NoteListPanel inherits Rectangle {
 
                 for note[i] in root.notes:
                     NoteCard {
+                        visible: !root.pure-web;
                         pure-web: root.pure-web;
                         note: note;
                         x: root.layout-style == 1 ? root.row-x : root.board-lefts[root.pin-count + i];
@@ -312,12 +364,25 @@ export component NoteListPanel inherits Rectangle {
 
                 if root.note-count == 0:
                     EmptyState {
+                        visible: !root.pure-web;
                         x: 0;
-                        y: root.composer-space + 40px;
+                        y: root.pure-web ? 60px : (root.composer-space + 40px);
                         width: 100%;
                         height: 320px;
                         title: "No notes yet";
                         subtitle: "Press Ctrl+N or tap + to create your first note.";
+                    }
+                if root.pure-web && root.note-count == 0:
+                    // Web .empty-list: padding 60px 20px, centred.
+                    VerticalLayout {
+                        x: 0;
+                        y: 60px;
+                        width: 100%;
+                        height: 200px;
+                        alignment: center;
+                        Text { text: "No notes yet"; font-size: 15px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
+                        Rectangle { height: 6px; }
+                        Text { text: "Press Ctrl+N or tap + to create your first note."; font-size: 12px; color: Theme.text-faint; horizontal-alignment: center; }
                     }
             }
         }

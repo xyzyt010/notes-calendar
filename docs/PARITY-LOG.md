@@ -1,4 +1,4 @@
-# Notes parity log — native (Rust/Slint) vs deployed web (`suite-web :8760`)
+﻿# Notes parity log — native (Rust/Slint) vs deployed web (`suite-web :8760`)
 
 Reference frontend: `web/suite/static/notes.html` (served by `suite-web` on the Linux Mint VM
 `hs01@192.168.1.12:8760`, login `admin`/`admin`). Native reference: `apps/notes` (layout 6 = "Web exact").
@@ -38,6 +38,41 @@ Fix applied in v1.1.32: topbar background `Theme.bg`, padding `0 12px 0 10px`, g
 `margin-left: 2px`, and the save-state label now animates its colour (web
 `.save-state { transition: all }`). Re-measure with `tools/geometry_audit.py` on the
 next VM run.
+
+## v1.1.33 — pure-web board grid (verified 3x, scale-matched captures)
+
+Verifier A's DOM probes showed the deployed app has **no composer card at all**
+(notes are created only with `+`) and one flat `.grid`: `repeat(auto-fill,
+minmax(158px,1fr))`, gap 12px, 170px rows, pinned notes first (no PINNED/OTHERS
+section headers). The native board instead rendered a ~350px-tall "Take a note..."
+composer shell plus Keep masonry with a full-width pinned card.
+
+Fix (`note-grid.slint`, pure-web branch only — Keep layout untouched):
+- composer is hidden in pure-web mode and no longer reserves its 40px gap
+- one flat grid: `web-cols`/`web-card-w`/`web-grid-h` computed from the pane
+  width, 170px rows, pinned notes first, `.empty-list` copy for the empty state
+- the Keep masonry, its PINNED/OTHERS headers and its canvas height are gated
+  off in pure-web mode (the Keep canvas height was clipping the grid rows)
+
+Measurement method (important): the app renders its logical layout at a 1.25
+scale factor under Xvfb, so the web side is captured with Chrome's
+`deviceScaleFactor: 1.25` and a 1228x691 CSS viewport — the physical renders then
+line up 1:1 and the numbers below are directly comparable.
+
+Native (3 rounds, byte-identical `295745a8...`):
+
+| element | native | web (same scale) |
+|---|---|---|
+| card width | 227 px (182 logical) | 227 px (182 logical) |
+| card height / row gap | 210 px / 18 px | 209 px / 15 px |
+| columns | 2 (`web-cols=2`, card 184 logical) | 2 |
+| first row y | 134 px | 134 px |
+| red card `#5C2B29` | 39 869 px | 40 627 px |
+| topbar menu/logo/pill/new | 29..45 / 85..106 / 451..1150 / 1412..1459 | 29..45 / 85..107 / 457..1155 / 1411..1458 |
+
+Remaining board delta: the native list pane starts after a 64px rail while the
+web's starts after the 264px `.sidebar`, so every card sits ~250 px left of the
+web's (the grid itself now matches).
 
 ## v1.1.32 candidate (implemented, VM verification pending — VM was unreachable)
 
