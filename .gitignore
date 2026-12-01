@@ -56,3 +56,7 @@ probe*.sh
 *.sqlite-wal
 suite.err
 suite.log
+
+# verifier scratch dirs (captures + probe scripts, kept outside git)
+.verA/
+tmp_verB/
