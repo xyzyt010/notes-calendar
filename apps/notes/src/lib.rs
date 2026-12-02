@@ -2253,6 +2253,15 @@ pub fn run() -> anyhow::Result<()> {
 pub fn run_ui() -> anyhow::Result<()> {
     let ui = MainWindow::new()?;
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    // The web app asks for Inter, system-ui, sans-serif. Chrome on Linux has no
+    // Inter and substitutes Noto Sans via fontconfig, while the native resolves
+    // an unknown family to the first sans in its font db (Liberation/Nimbus),
+    // advancing ~5% narrower. Use the face the browser ends up with.
+    #[cfg(target_os = "windows")]
+    let ui_font = "Segoe UI";
+    #[cfg(not(target_os = "windows"))]
+    let ui_font = "Noto Sans";
+    ui.set_ui_font_family(ui_font.into());
     let dir = data_dir();
     std::fs::create_dir_all(&dir)?;
     let config_path = dir.join("config.json");

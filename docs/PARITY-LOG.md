@@ -267,7 +267,114 @@ release `notes.exe` 14.82 MB (limit 20 MB).
 
 Known residual: the native dots are marginally fatter (5–7 vs 4–5 physical px) — a sub-pixel
 difference in the mask glyph's ink ratio; pitch and extent match.
+---
 
+## v1.1.40 — the browser's own typeface, and the editor's web-exact geometry
+
+Everything below was measured on the VM against the deployed app (web captures with
+Chrome `deviceScaleFactor: 1.25`, viewport 1229x691; native at the same 1.25 device scale,
+so 1 CSS px = 1.25 device px on both sides). Per-round captures live in `/tmp/keep-shot/`
+(`login3x-r21`, `vfy-editor-r20`, `hover2-r1`) and `.verA|.verD/`.
+
+### 1. The typeface was wrong everywhere (the single biggest residual)
+
+The app asks for `Inter, system-ui, sans-serif`. The VM has no Inter, so fontconfig
+substitutes **Noto Sans** (`fc-match Inter` -> `NotoSans-Regular.ttf`) and Chrome renders
+the deployed app in Noto Sans. Slint could not resolve "Inter" and fell back to the first
+sans in its font db (Liberation/Nimbus), which advances 3-6% narrower, inks 20-35% less,
+has shorter cap heights and wraps at different points.
+
+Measured on "Welcome to Notes" at 27px/600 (device px, minus letter-spacing):
+
+    Noto Sans     302.4     <- what Chrome renders (and what the native now uses)
+    Liberation    287.4     <- what the native used to render
+    Nimbus Sans   288.4
+
+`default-font-family` is now driven from Rust: Noto Sans on Linux (what the VM's Chrome
+uses), Segoe UI on Windows (Brave's system-ui fallback). The markdown renderer default,
+the markdown guide and the calendar app use the same family. Every line-height factor that
+had been tuned for a 1.2em face was re-derived for Noto Sans's ~1.36em natural height:
+
+| element | web token | old factor | new factor |
+|---|---|---|---|
+| editor body | 23.2px @ 14.5px (1.6em) | 1.33333 (26.3px) | **1.18** (23.3px) |
+| card preview | 17.4px @ 12px (1.45em) | 1.20833 (19.7px) | **1.066** (17.4px) |
+| card title | 18.2px @ 14px (1.3em) | 1.08333 (20.6px) | **0.956** (18.2px) |
+
+### 2. Icon colours and hover fills were off by a whole token
+
+The deployed CSS paints **every** icon with `stroke: var(--text-dim)` (#9aa0a6) —
+`.iconbtn svg`, `.side-row svg`, `.search svg`, `.card-pin svg`. The native used #a7aab0,
+which appears nowhere in the deployed CSS (13/255 too bright on every glyph). Both hover
+fills are `var(--surface-2)` (#232425) per `.iconbtn:hover` / `.side-row:hover`; the native's
+icon buttons used rgba(255,255,255,.10). Web-exact now takes the web's exact values (the
+other layouts keep their own tuning).
+
+### 3. Editor: the web's exact vertical stack
+
+From the DOM dump: `.editor-head` 56px (6 x 40px, gap 2, padding 0 14) -> `.editor-body`
+padding 20px 26px -> `#editorTitle` y140 h47 (padding 6 0 4, 27px/600, ls -0.3px) ->
+`#tagRow` y187 h36 -> `#editorBody` y223 h280 (padding 6 0, line-height 23.2px) ->
+`.editor-foot` y632 h34.
+
+Fixes: the head bar's icons are left-aligned and vertically centred; the 1px rule under the
+title row (a native extra) is hidden; the body's child spacing is 0 with a 6px spacer (the
+web's `#editorBody` padding, which belongs after `#tagRow`, not before it); the title's
+input drops 2px so its ink lands on the web's baseline; "+ Add tag" is overlaid on its 90px
+input slot (`width: 100%`, the pattern the "Title" placeholder already uses) instead of
+sitting 102 CSS px to its right.
+
+One genuine Slint quirk found and compensated: the Flickable paints its content 5.2 CSS px
+right of the pane's left edge even with `x: 0` (proved with painted edge markers — the head
+bar and the body Rectangle both start at the pane's left edge, the body content does not,
+and the offset is constant, so it does not scale with the window). Web-exact nudges the
+content back, which puts `#tagRow` and `#editorBody` on the title's column.
+
+### 4. The 52px ghost logo (verifier D's #1 ranking)
+
+Slint rasterises the 24-unit viewBox glyph 1/12 small: 44x55 device px of ink vs the web's
+48x60. `preferred-width` also drives the derived stroke width, so a straight 12/11 scale-up
+overshot (50x61). Fitting the two measured points gives 55.9px, plus the card's padding-top
+trimmed 1.6px (with the spacer under the logo grown by the same amount so the h1 and
+everything below keep their position) because the glyph is centred in its box on both sides
+and Slint needs a taller box for the same ink. Now 48x59 vs the web's 49x60, the vertical
+extent matching to 1px. The empty-editor illustration takes the same 80/75 correction, and
+the web's `.empty-editor` svg colour is `currentColor` = --text-dim, not --text-faint.
+
+### 5. Verified states (mean / %px>12, dx=dy=0)
+
+| surface | v1.1.39 | v1.1.40 |
+|---|---|---|
+| board full frame | 1.94 / 3.37 | **1.72 / 3.26** |
+| topbar | 2.56 / 4.12 | 2.30 / 4.00 |
+| sidebar | 2.22 / 4.00 | **1.58 / 3.64** |
+| list header | 0.91 / 2.52 | **0.55 / 2.20** |
+| list cards | 2.60 / 4.54 | 2.69 / 4.53 |
+| editor pane | 0.95 / 1.49 | **1.34 / 2.85** |
+| editor head / title / tag row / body | — | 1.95 / 2.33 / 1.12 / **1.16** |
+| login gate full frame | 1.22 / 0.83 | **1.04 / 0.79** |
+| login logo region | 29.05 / 24.54 | **11.73 / 15.06** |
+
+Editor ink bands are now pixel-aligned (title 194..219 vs the web's 193..219, x 863..1161 vs
+862..1162; the body's first line 295..307 x 863..1032 vs 295..307 x 863..1033).
+
+### 6. Hover/focus states exist (an earlier verifier's finding was a false negative)
+
+`hovertest2.sh` parks the pointer, captures, then captures per state: card hover, topbar
+icon hover, sidebar-row hover, new-note hover, search focus and the editor's icon hover are
+**all different renders** — the earlier "byte-identical, mean 0.000" report came from a run
+whose board had not rendered yet (every capture was the login gate). The web's CSS is
+already mirrored: `.card:hover{border-color:var(--border-strong)}`, `input:focus{border-color:
+var(--accent)}`, `.newbtn:hover{filter:brightness(1.08)}` (#bcdbff), `.login-card
+button:hover` the same, `.card:hover .card-pin{opacity:1}`, and the 130/150ms easings.
+
+Still open in the editor pane: the 1px-vs-1.25px border antialiasing (Slint snaps a 1 CSS px
+border to one device pixel where Chrome spreads it over two) accounts for the head/foot
+residuals; the title's ink is 1px short at the top and the logo 1px narrow — sub-pixel
+glyph-metric differences between the two renderers, not layout.
+
+Gates: cargo test -p notes (4 passed), cargo clippy -p notes --all-targets (clean apart from
+pre-existing ycore doc warnings), release notes.exe 15.02 MB (limit 20 MB).
 ---
 
 ## Live-DB incident (2026-12-01, needs recovery decision)

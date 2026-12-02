@@ -516,8 +516,9 @@ export component SearchBar inherits Rectangle {
             }
         }
 
-    // Clear button at the same spot (native-only; the web has none).
-    if root.text != "":
+    // Clear button at the same spot (native-only; the web has none, so the
+    // web-exact layout hides it).
+    if root.text != "" && !Theme.web-exact:
         Rectangle {
             x: 516px;
             y: 5px;
@@ -560,7 +561,7 @@ export component Input inherits Rectangle {
         width: 100%;
         height: 100%;
         font-size: 15px;
-        font-family: root.font-family == "" ? "Inter" : root.font-family;
+        font-family: root.font-family == "" ? "Noto Sans" : root.font-family;
         color: Theme.text;
         vertical-alignment: center;
         selection-background-color: Theme.accent-soft;
@@ -773,9 +774,12 @@ export component NoteCard inherits Rectangle {
     private property <int> tok-title-weight: Theme.web-exact ? 600 : 500;
     // 1.45 em at 12px = 17.39px; Slint's factor is relative to the font's
     // 1.2em natural line height.
-    private property <float> tok-body-lh: Theme.web-exact ? 1.20833 : 1.5;
+    // Web .card-preview line-height 17.4px at 12px = 1.45em; Slint's factor
+    // multiplies the font's natural height, and Noto Sans's is ~1.36em.
+    private property <float> tok-body-lh: Theme.web-exact ? 1.066 : 1.5;
     // 1.3 em at 14px = 18.2px.
-    private property <float> tok-title-lh: Theme.web-exact ? 1.08333 : 1.4;
+    // Web .card-title line-height 18.2px at 14px = 1.3em.
+    private property <float> tok-title-lh: Theme.web-exact ? 0.956 : 1.4;
     // (web cards render no image strip — only the "N images" count)
     private property <bool> pressed: false;
     private property <bool> suppress-click: false;

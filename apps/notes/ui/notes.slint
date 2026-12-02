@@ -96,7 +96,11 @@ component DrawerMenu inherits VerticalLayout {
 export component MainWindow inherits Window {
     title: "Notes";
     icon: @image-url("../../../assets/app-icon.png");
-    default-font-family: "Inter";
+    // Web font stack: Inter, system-ui, sans-serif. The VM has no Inter,
+    // so Chrome falls back to Noto Sans; the native must use the same
+    // face or every glyph advance, cap height and wrap point differs.
+    // Rust picks it per OS (Noto Sans on Linux, Segoe UI on Windows).
+    default-font-family: root.ui-font-family;
     background: Theme.bg;
     preferred-width: 1100px;
     preferred-height: 680px;
@@ -104,6 +108,7 @@ export component MainWindow inherits Window {
     min-height: 420px;
 
     // ---------- Rust-facing state ----------
+    in-out property <string> ui-font-family: "Noto Sans";
     in-out property <bool> dark: true;
     in-out property <bool> neo: false;
     in-out property <[NoteData]> pinned-notes: [];
@@ -908,7 +913,7 @@ if !Theme.web-exact:
                                     VerticalLayout {
                                         alignment: center;
                                         spacing: 10px; // web .empty-editor gap
-                                        HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; stroke-width: 4.96px; } }
+                                        HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-dim; preferred-width: 74.7px; preferred-height: 74.7px; stroke-width: 5.29px; } }
                                         Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
                                         Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
                                     }
@@ -1340,7 +1345,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                             VerticalLayout {
                                                 alignment: center;
                                                 spacing: 10px; // web .empty-editor gap
-                                                HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; stroke-width: 4.96px; } }
+                                                HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-dim; preferred-width: 74.7px; preferred-height: 74.7px; stroke-width: 5.29px; } }
                                                 Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
                                                 Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
                                             }

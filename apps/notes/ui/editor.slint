@@ -121,22 +121,61 @@ export component EditorPane inherits Rectangle {
     VerticalLayout {
         // ===== editor-top (web parity: title + pin only) =====
         VerticalLayout {
-            padding-left: 20px;
-            padding-right: 20px;
-            padding-top: 18px;
+            padding-left: Theme.web-exact ? 0px : 20px;
+            padding-right: Theme.web-exact ? 0px : 20px;
+            padding-top: Theme.web-exact ? 0px : 18px;
+
+            // Web .editor-head: a 56px bar holding only the six 40x40 icon
+            // buttons (gap 2px, padding 0 14px, LEFT aligned at x 678..928),
+            // with its 1px border at the bottom (y 120).
+            if Theme.web-exact:
+                Rectangle {
+                    height: 56px;
+                    Rectangle { x: 0px; y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 2px;
+                        alignment: start;
+                        IconButton { size: 40px; clicked => { root.toggle-pin(); }
+                            WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                        IconButton { size: 40px; clicked => { root.toggle-favorite(); }
+                            WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                        IconButton { size: 40px; clicked => { root.toggle-archive(); }
+                            WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                        IconButton { size: 40px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; }
+                            IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                        IconButton { size: 40px; clicked => { root.copy-note(); root.copy-flash = true; }
+                            IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                        IconButton { size: 40px; clicked => { root.toggle-trash(); }
+                            WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                    }
+                }
+                // .editor-body's 20px top padding before the title box.
+                Rectangle { height: 20px; }
 
             HorizontalLayout {
-                height: 36px;
-                spacing: 6px;
+                height: Theme.web-exact ? 47px : 36px;
+                spacing: Theme.web-exact ? 0px : 6px;
+                // The web's title sits inside .editor-body's 26px side padding.
+                padding-left: Theme.web-exact ? 26px : 0px;
+                padding-right: Theme.web-exact ? 26px : 0px;
                 Rectangle {
                     horizontal-stretch: 1;
                     height: 100%;
                     titleInput := TextInput {
+                        // Web #editorTitle padding 6px 0 4px puts its ink ~2px
+                        // lower than a centred 47px Slint box does.
+                        y: Theme.web-exact ? 2px : 0px;
                         width: 100%;
-                        height: 100%;
+                        height: parent.height - (Theme.web-exact ? 2px : 0px);
                         single-line: true;
                         font-size: 27px;
                         font-weight: 600;
+                        // Web .editor-title letter-spacing: -0.3px.
+                        letter-spacing: Theme.web-exact ? -0.3px : 0px;
                         color: Theme.text;
                         vertical-alignment: center;
                         selection-background-color: Theme.accent-soft;
@@ -147,24 +186,23 @@ export component EditorPane inherits Rectangle {
                     if root.editor-title == "":
                         Text { width: 100%; height: 100%; vertical-alignment: center; text: "Title"; font-size: 20px; font-weight: 500; color: Theme.placeholder; wrap: no-wrap; }
                 }
+                // In web-exact these six buttons live in .editor-head above.
                 IconButton {
+                    visible: !Theme.web-exact;
                     size: 36px;
                     clicked => { root.toggle-pin(); }
-                    // Web: #pinBtn keeps stroke --text-dim even when pinned
-                    // (its JS only sets style.color).
                     WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                 }
-                // Web .editor-head: favorite, archive, color, copy, trash.
-                IconButton { size: 36px; clicked => { root.toggle-favorite(); }
-                    // Web: #favBtn keeps stroke --text-dim (see the pin button).
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-favorite(); }
                     WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
             }
 
-            Rectangle { height: 1px; width: 100%; background: Theme.border; }
+            // Web: no rule between #editorTitle and #tagRow.
+            if !Theme.web-exact: Rectangle { height: 1px; width: 100%; background: Theme.border; }
             Rectangle {
                     height: root.find-open ? 38px : 0px;
                     opacity: root.find-open ? 1.0 : 0.0;
@@ -249,12 +287,19 @@ export component EditorPane inherits Rectangle {
                 content-height: bodyArea.preferred-height;
 
                 bodyArea := VerticalLayout {
-                    x: 0;
+                    // The Flickable paints its content 5.2 CSS px right of the
+                    // pane's left edge even with x: 0 (measured with painted
+                    // edge markers), which pushed #tagRow and #editorBody off
+                    // the title's column. Nudge the content back in web-exact.
+                    x: Theme.web-exact ? -5px : 0px;
                     y: 0;
                     width: parent.width;
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    spacing: 10px;
+                    // Web .editor-body padding: 20px 26px.
+                    padding-left: Theme.web-exact ? 26px : 20px;
+                    padding-right: Theme.web-exact ? 26px : 20px;
+                    // Web #tagRow and #editorBody are adjacent (no gap); the
+                    // 6px comes from #editorBody's own padding-top.
+                    spacing: Theme.web-exact ? 0px : 10px;
 
 
 
@@ -266,7 +311,13 @@ export component EditorPane inherits Rectangle {
 
                 spacing: 6px;
 
-                min-height: 36px;
+                // Web #tagRow is exactly 36px tall including its 6px 0 4px
+                // padding (min-height made the box 46 and pushed the body down).
+                height: 36px;
+
+                padding-top: Theme.web-exact ? 6px : 0px;
+
+                padding-bottom: Theme.web-exact ? 4px : 0px;
 
                 for tag in root.editor-tags:
 
@@ -294,39 +345,57 @@ export component EditorPane inherits Rectangle {
 
                     }
 
-                TextInput {
+                // Web span.tag-add is the 90px input's own placeholder, so its
+                // ink starts inside the input (x 690); a sibling Text would sit
+                // 102px to the right of it. Slot both into one box.
+                Rectangle {
 
                     width: 90px;
 
                     height: 26px;
 
-                    single-line: true;
+                    TextInput {
 
-                    text <=> root.new-tag;
+                        width: 100%;
 
-                    font-size: 11.5px;
+                        height: 100%;
 
-                    font-weight: 600;
+                        single-line: true;
 
-                    color: Theme.accent;
+                        text <=> root.new-tag;
 
-                    vertical-alignment: center;
+                        font-size: 11.5px;
 
-                    key-pressed(event) => {
+                        font-weight: 600;
 
-                        if event.text == "\n" { root.tag-added(self.text); root.new-tag = ""; return accept; }
+                        color: Theme.accent;
 
-                        return reject;
+                        vertical-alignment: center;
+
+                        key-pressed(event) => {
+
+                            if event.text == "\n" { root.tag-added(self.text); root.new-tag = ""; return accept; }
+
+                            return reject;
+
+                        }
 
                     }
 
-                }
+                    // Web span.tag-add is the input's own placeholder, so the
+                    // text starts at the input's left edge (width: 100% follows
+                    // the "Title" placeholder's pattern; without it Slint
+                    // centres the text inside the slot).
+                    if root.new-tag == "": Text { text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; width: 100%; }
 
-                if root.new-tag == "": Text { text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; }
+                }
 
             }
 
 
+
+                    // Web #editorBody padding: 6px 0 (applies after #tagRow).
+                    if Theme.web-exact: Rectangle { height: 6px; }
 
         // ===== attachments =====
         // Web .ed-img-wrap: width 100%, max-height 260px, contain; tools
@@ -377,7 +446,12 @@ export component EditorPane inherits Rectangle {
                         single-line: false;
                         wrap: word-wrap;
                         font-size: 14.5px;
-                        line-height-factor: 1.6;
+                        // Web .editor-content line-height: 23.2px at 14.5px
+                        // (1.6em). Slint multiplies the font's natural line
+                        // height, and Noto Sans's is ~1.36em, so 1.18 gives
+                        // 1.605em; the old 1.33333 assumed a 1.2em face and
+                        // measured 13% too airy (65 vs 58 device px per gap).
+                        line-height-factor: Theme.web-exact ? 1.18 : 1.4;
                         color: Theme.text;
                         selection-background-color: Theme.accent-soft;
                         selection-foreground-color: Theme.text;
@@ -451,7 +525,7 @@ export component EditorPane inherits Rectangle {
                             }
                         }
 
-                    if root.editor-links.length > 0:
+                    if root.editor-links.length > 0 && !Theme.web-exact:
                         HorizontalLayout {
 
                             spacing: 6px;
@@ -466,8 +540,8 @@ export component EditorPane inherits Rectangle {
                 Text { x: 20px; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
-        // ===== Footer (web .editor-actions) =====
-        Rectangle {
+        // ===== Footer (web .editor-actions) — the web has no action bar =====
+        if !Theme.web-exact: Rectangle {
             height: 52px;
             background: Theme.neo ? Theme.neo-card : (root.current-color-index == 0 ? Theme.card-bg : Theme.note-color(root.current-color-index));
             Rectangle { height: 1px; width: parent.width; y: 0; background: Theme.divider; }

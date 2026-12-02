@@ -33,7 +33,7 @@ export global Theme {
     out property <color> border:        dark ? #2b2c2e : #DDDDDD;
     out property <color> border-strong: dark ? #3c3d40 : #C7C9CC;
     out property <color> divider:       dark ? #2b2c2e : #E8EAED;  // hairline separators
-    out property <color> icon-hover-bg: dark ? rgba(255,255,255,0.10) : rgba(95,99,104,0.08);
+    out property <color> icon-hover-bg: dark ? (web-exact ? #232425 : rgba(255,255,255,0.10)) : rgba(95,99,104,0.08);  // web .iconbtn:hover / .side-row:hover = --surface-2
     out property <color> drawer-bg:     neo ? (dark ? #202124 : #E8EAED) : (dark ? #1B1B1B : #FFFFFF);
     out property <color> drawer-active: dark ? #47484C : #FDD663;
 
@@ -48,7 +48,7 @@ export global Theme {
 
     // Web search <mark> fill (--mark-bg). The 1px web border is #F9AB00.
     out property <color> mark-bg:       dark ? #614A19 : #FDE293;
-    out property <color> icon:          dark ? #a7aab0 : #5f6368;   // --icon, exact
+    out property <color> icon:          dark ? (web-exact ? #9aa0a6 : #a7aab0) : #5f6368;   // web svg stroke: var(--text-dim)
     out property <color> placeholder:   dark ? #9aa0a6 : #70757a;   // --placeholder, exact
 
     // ---- Accent (notes.yellod.dpdns.org blue) ----

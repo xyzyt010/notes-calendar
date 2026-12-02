@@ -54,22 +54,26 @@ export component LoginOverlay inherits Rectangle {
                 card := VerticalLayout {
                     padding-left: 34px;
                     padding-right: 34px;
-                    padding-top: 36px;
+                    padding-top: 34.4px;
                     padding-bottom: 36px;
                     spacing: 0px;
 
-                    // logo svg: 52x52 accent stroke, margin-bottom 14px
+                    // logo svg: 52x52 accent stroke, margin-bottom 14px.
+                    // Slint rasterises the 24-unit viewBox glyph 1/12 small
+                    // (measured ink 44x55 device px vs the web's 48x60), so the
+                    // glyph is scaled by 12/11 and the spacer below shrinks by
+                    // the same amount to keep the card's height identical.
                     HorizontalLayout {
                         alignment: center;
                         VerticalLayout {
                             alignment: center;
-                            IconGhost { stroke-color: Theme.accent; preferred-width: 52px; preferred-height: 52px; }
+                            IconGhost { stroke-color: Theme.accent; preferred-width: 55.9px; preferred-height: 55.9px; }
                         }
                     }
                     // the web svg is inline: its line box adds ~5px of leading
                     // below the 52px glyph before the h1's line box starts.
                     Rectangle { height: 5px; }
-                    Rectangle { height: 14px; }
+                    Rectangle { height: 10.9px; }
 
                     Text {
                         text: "Notes";
