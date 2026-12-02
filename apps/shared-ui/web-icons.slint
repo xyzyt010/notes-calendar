@@ -45,6 +45,23 @@ export component WebIconPlus inherits Path {
     commands: "M12 5 L12 19 M5 12 L19 12";
 }
 
+// Web sidebar "All notes": a document glyph (notes.html renderSidebar).
+export component WebIconFile inherits Path {
+    in property <color> stroke-color: #9aa0a6;
+    stroke: stroke-color;
+    stroke-width: (root.preferred-width / 24px) * 2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fit: contain;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    commands: "M14 2 L6 2 A2 2 0 0 0 4 4 L4 20 A2 2 0 0 0 6 22 L18 22 A2 2 0 0 0 20 20 L20 8 Z M14 2 L14 8 L20 8";
+    preferred-width: 24px;
+    preferred-height: 24px;
+}
+
 export component WebIconPin inherits Path {
     in property <color> stroke-color: #9aa0a6;
     stroke: stroke-color;

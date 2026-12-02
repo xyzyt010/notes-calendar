@@ -140,6 +140,180 @@ fn truncate_preview(s: &str, max_chars: usize) -> String {
     }
 }
 
+/// The deployed web app's `stripMd()` (notes.html:320-330), mirrored
+/// step-for-step so the native card previews byte-match the web's:
+///   1. `^#{1,6}\s+`                -> ""        (per line)
+///   2. `^\s*>\s?`                  -> ""        (per line)
+///   3. `\[([^\]]+)\]\([^)]*\)`    -> "$1"
+///   4. `[*_`~]{1,3}([^*_`~]+)[*_`~]{1,3}` -> "$2"
+///   5. `!\[([^\]]*)\]\([^)]*\)`   -> "$1"
+///   6. ``([^`]+)``                  -> "$1"
+///   7. `\n+`                       -> " "
+///   8. trim
+/// Note the web runs the image rule AFTER the link rule, so `![alt](src)`
+/// collapses to `!alt`; and it keeps `- ` list markers and `[[wikilinks]]`.
+pub fn strip_md_web(md: &str) -> String {
+    fn is_ws(c: char) -> bool {
+        c == ' ' || c == '\t'
+    }
+    let mut lines: Vec<String> = Vec::new();
+    for line in md.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let mut l = line;
+        // 1. ^#{1,6}\s+
+        let hashes = l.bytes().take(6).take_while(|b| *b == b'#').count();
+        if hashes > 0 {
+            let after = &l[hashes..];
+            if after.starts_with(is_ws) {
+                l = after.trim_start_matches(is_ws);
+            }
+        }
+        // 2. ^\s*>\s?
+        let t = l.trim_start_matches(is_ws);
+        if let Some(rest) = t.strip_prefix('>') {
+            l = rest.strip_prefix(' ').unwrap_or(rest);
+        }
+        lines.push(l.to_string());
+    }
+    let mut s = lines.join("\n");
+
+    // 3. [text](url) -> text   (and 5. ![alt](src) -> alt for empty text)
+    s = web_links(&s);
+    s = web_images(&s);
+    // 4. * _ ` ~ {1,3}(text)...{1,3} -> text
+    s = web_emphasis(&s);
+    // 6. `code` -> code
+    s = web_code(&s);
+    // 7. \n+ -> " "
+    let mut out = String::with_capacity(s.len());
+    let mut prev_nl = false;
+    for ch in s.chars() {
+        if ch == '\n' {
+            if !prev_nl {
+                out.push(' ');
+            }
+            prev_nl = true;
+        } else {
+            prev_nl = false;
+            out.push(ch);
+        }
+    }
+    out.trim().to_string()
+}
+
+/// `\[([^\]]+)\]\([^)]*\)` -> "$1"
+fn web_links(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'[' {
+            if let Some(close) = find_byte(b, i + 1, b']') {
+                if close > i + 1 && close + 1 < b.len() && b[close + 1] == b'(' {
+                    if let Some(end) = find_byte(b, close + 2, b')') {
+                        out.push_str(&s[i + 1..close]);
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// `!\[([^\]]*)\]\([^)]*\)` -> "$1"
+fn web_images(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'!' && i + 1 < b.len() && b[i + 1] == b'[' {
+            if let Some(close) = find_byte(b, i + 2, b']') {
+                if close + 1 < b.len() && b[close + 1] == b'(' {
+                    if let Some(end) = find_byte(b, close + 2, b')') {
+                        out.push_str(&s[i + 2..close]);
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// `[*_`~]{1,3}([^*_`~]+)[*_`~]{1,3}` -> "$2"
+fn web_emphasis(s: &str) -> String {
+    const SET: [char; 5] = ['*', '_', '`', '~', '*'];
+    let in_set = |c: char| SET.contains(&c);
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if in_set(chars[i]) {
+            let mut open = i;
+            while open < chars.len() && open - i < 3 && in_set(chars[open]) {
+                open += 1;
+            }
+            let mut j = open;
+            while j < chars.len() && !in_set(chars[j]) {
+                j += 1;
+            }
+            // the closing run must be 1..3 set chars and the inner must be non-empty
+            if j < chars.len() && j > open {
+                let mut close = j;
+                while close < chars.len() && close - j < 3 && in_set(chars[close]) {
+                    close += 1;
+                }
+                if close > j {
+                    for c in &chars[open..j] {
+                        out.push(*c);
+                    }
+                    i = close;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// `` `([^`]+)` `` -> "$1"
+fn web_code(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '`' {
+            if let Some(close) = (i + 1..chars.len()).find(|&k| chars[k] == '`') {
+                if close > i + 1 {
+                    for c in &chars[i + 1..close] {
+                        out.push(*c);
+                    }
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn find_byte(b: &[u8], from: usize, needle: u8) -> Option<usize> {
+    (from..b.len()).find(|&i| b[i] == needle)
+}
+
 /// Cheap markdown → plain text for previews. Strips inline formatting
 /// (** __ * _ ` ~~), links/images/wikilinks collapse to their visible text,
 /// checklist markers drop, HTML tags drop. Keeps the result single-line for

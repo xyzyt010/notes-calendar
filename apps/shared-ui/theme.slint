@@ -14,6 +14,10 @@ export global Theme {
     // Master switch. Toggled from settings; everything derives from it.
     in-out property <bool> dark: true;
     in-out property <bool> neo: false;
+    // Set by the "Web exact" layout: shared components then use the deployed
+    // web app's metrics (38px side rows, 10.5px side headers, 16px row labels
+    // in --text) instead of the native's.
+    in-out property <bool> web-exact: false;
     in-out property <bool> rail-hover: false;
     in-out property <bool> rail-inside: false;
 

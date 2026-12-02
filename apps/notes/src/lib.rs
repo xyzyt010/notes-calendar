@@ -217,8 +217,9 @@ fn data_dir() -> PathBuf {
 fn rel_time(dt: DateTime<chrono::Utc>) -> String {
     let local = dt.with_timezone(&Local);
     let now = Local::now();
-    let time = local.format("%I:%M %p").to_string();
-    let time = time.trim_start_matches('0').to_string();
+    // The web labels dates with `toLocaleTimeString([], {hour:"numeric"})` and
+    // its locale is en-GB, so it renders a 24-hour clock ("Today, 13:09").
+    let time = local.format("%H:%M").to_string();
     if local.date_naive() == now.date_naive() {
         format!("Today, {time}")
     } else if local.date_naive() == now.date_naive() - chrono::Duration::days(1) {
@@ -922,6 +923,7 @@ fn note_to_data(s: &NoteSummary, prefs: &Prefs, card_w: f32, images: Vec<NoteIma
         // Web parity: card previews are the raw body text (markdown shown
         // literally, e.g. "# Welcome", "**Ctrl+N**"; app.js keeps newlines).
         preview: preview.into(),
+        preview_web: ycore::strip_md_web(preview).into(),
         preview_linked: linkified_preview(preview).unwrap_or_else(|| styled_markdown("")),
         preview_has_link: preview.contains("http://") || preview.contains("https://"),
         date_label: rel_time(s.updated_at).into(),
