@@ -447,8 +447,11 @@ export component SearchBar inherits Rectangle {
     animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     HorizontalLayout {
-        padding-left: 15px; // web icon left:16 (20px glyph after 1px border)
-        padding-right: 13px; // web .kbd right:14
+        // Web #searchInput padding: 0 46px 0 44px, and .search svg is
+        // absolutely at left:16/top:11 (20x20) -> the icon box starts at 16
+        // and the text area stops 46px short of the pill's right edge.
+        padding-left: 16px;
+        padding-right: 46px;
         spacing: 8px;
 
         Rectangle {
@@ -481,46 +484,50 @@ export component SearchBar inherits Rectangle {
             }
         }
 
+    }
+
+    // Web .search .kbd is absolutely positioned (left:504px / right:14px,
+    // top:9px, height 23px, radius 6, 1px --border-strong, 3px 6px padding,
+    // 11px --text-faint). Keeping it as a flex child after the stretching
+    // TextInput overflowed the pill by ~30px, so it is placed absolutely at
+    // the web's exact spot. Ctrl+K focuses search.
+    if root.text == "" && !root.compact:
         Rectangle {
-            width: 36px;
-            VerticalLayout {
-                alignment: center;
-                HorizontalLayout {
-                    alignment: center;
-                    IconButton {
-                        visible: root.text != "";
-                        size: 32px;
-                        clicked => { root.text = ""; root.cleared(); }
-                        IconX { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; }
-                    }
-                    // Web .search .kbd: "Ctrl K" hint (Ctrl+K focuses search).
-                    if root.text == "" && !root.compact:
-                        Rectangle {
-                            height: 22px;
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: Theme.border-strong;
-                            VerticalLayout {
-                                alignment: center;
-                                padding-left: 6px;
-                                padding-right: 6px;
-                                Text {
-                                    text: "Ctrl K";
-                                    font-size: 11px;
-                                    color: Theme.text-faint;
-                                }
-                            }
-                        }
-                }
+            x: 504px;
+            y: 9px;
+            width: 42px;
+            height: 23px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            Text {
+                text: "Ctrl K";
+                font-size: 11px;
+                color: Theme.text-faint;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
-    }
+
+    // Clear button at the same spot (native-only; the web has none).
+    if root.text != "":
+        Rectangle {
+            x: 516px;
+            y: 5px;
+            width: 32px;
+            height: 32px;
+            IconButton {
+                size: 32px;
+                clicked => { root.text = ""; root.cleared(); }
+                IconX { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; }
+            }
+        }
 
     // Placeholder
     Text {
         visible: root.text == "";
-        x: 44px;
-        width: parent.width - 60px;
+        x: 44px;                       // web #searchInput padding-left: 44px
+        width: parent.width - 90px;     // ...and padding-right: 46px
         height: 100%;
         vertical-alignment: center;
         text: root.placeholder;

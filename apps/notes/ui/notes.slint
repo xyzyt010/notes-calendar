@@ -604,12 +604,13 @@ export component MainWindow inherits Window {
                                 // pill to flex:1 alongside two flex:1 spacers, i.e. an
                                 // equal third of the free row: (width - 238px)/3 measured
                                 // on the deployed topbar at 900px (223px wide, left 335).
-                                preferred-width: root.compact ? ((root.width - 238px) / 3) : min(560px, root.width * 0.46);
+                                width: root.compact ? ((root.width - 238px) / 3) : (root.width >= 1222px ? 560px : root.width * 0.46);
                                 height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
                                     compact: root.compact;
-                                    placeholder: root.active-view == 1 ? "Search pinned" : root.active-view == 3 ? "Search archive" : root.active-view == 4 ? "Search trash" : "Search your notes";
+                                    // Web #searchInput has a static placeholder in every view.
+                                    placeholder: "Search your notes";
                                     text <=> root.search-text;
                                     focus-token <=> root.search-focus-token;
                                     submitted => { root.search-changed(root.search-text); }
@@ -617,25 +618,33 @@ export component MainWindow inherits Window {
                                 }
                             }
                             Rectangle { horizontal-stretch: 1; }
-                            // Web .newbtn margin-left: 2px
-                            Rectangle { width: 2px; }
-                            // Web .newbtn: 40px accent circle, on-accent plus.
+                            // Web .newbtn: 40px accent circle with margin-left: 2px;
+                            // the web's flex gap (8) + margin (2) = 10px between the
+                            // spacer and the circle. Slint layouts have no margins, so
+                            // the 2px is folded into the button's box and the circle is
+                            // inset by 2px (a separate 2px flex child added 10px of row
+                            // width and pushed the search pill 4.7 CSS px left).
                             newNoteBtn := Rectangle {
-                                width: 40px;
+                                width: 42px;
                                 height: 40px;
-                                border-radius: 20px;
-                                // Web .newbtn:hover filter:brightness(1.08) over .15s.
-                                background: newTa.has-hover ? #bcdbff : Theme.accent;
-                                animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
-                                newTa := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.new-note(); }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    HorizontalLayout {
+                                Rectangle {
+                                    x: 2px;
+                                    width: 40px;
+                                    height: 40px;
+                                    border-radius: 20px;
+                                    // Web .newbtn:hover filter:brightness(1.08) over .15s.
+                                    background: newTa.has-hover ? #bcdbff : Theme.accent;
+                                    animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                                    newTa := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.new-note(); }
+                                    }
+                                    VerticalLayout {
                                         alignment: center;
-                                        WebIconPlus { stroke-color: Theme.on-accent; preferred-width: 22px; preferred-height: 22px; }
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            WebIconPlus { stroke-color: Theme.on-accent; preferred-width: 22px; preferred-height: 22px; }
+                                        }
                                     }
                                 }
                             }
@@ -756,6 +765,7 @@ Rectangle { height: 14px; }
                                                 RailRow { selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 1; label: "Pinned"; meta: ""; clicked => { root.view-selected(1); } IconPin { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                                SidebarRow { labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } WebIconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 1; clicked => { root.view-selected(1); } IconPin { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                             if root.rail-expanded:
@@ -766,6 +776,33 @@ Rectangle { height: 14px; }
                                                 SidebarRow { labels: true; selected: root.active-view == 4; label: "Trash"; meta: ""; clicked => { root.view-selected(4); } IconTrash { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 4; clicked => { root.view-selected(4); } IconTrash { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
+                                            // ---- extras below the web drawer items (expanded only) ----
+                                            if root.rail-expanded:
+                                                extras := VerticalLayout {
+                                                    spacing: 2px;
+                                                    Divider {}
+                                                    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 2; label: "Vault"; meta: ""; clicked => { root.layout-selected(2); } IconPanelLeft { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                                    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 4; label: "Graph"; meta: ""; clicked => { root.layout-selected(4); } IconLink2 { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                                                                                Rectangle { height: 14px; }
+                                                    HorizontalLayout {
+                                                        padding-left: 8px;
+                                                        height: 30px;
+                                                        Text { text: "TAGS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
+                                                    }
+                                                    for tag[ti] in root.tags:
+                                                        tagRow := SidebarRow {
+                                                            labels: true;
+                                                            label: "#  " + tag.name;
+                                                            meta: tag.meta;
+                                                            selected: root.active-tag == tag.name;
+                                                            clicked => { root.tag-selected(tag.name); }
+                                                            IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                                        }
+                                                    // Native extra; the web sidebar has no theme row. It was
+                                                    // clipped by the Flickable viewport here (empty 52px band), so
+                                                    // it is hidden in web-exact like Vault/Graph/Settings.
+                                                    SidebarRow { visible: root.layout-style != 6; labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
+                                                }
                                             // web .drawer-sep spacing
                                             Rectangle { height: 8px; }
                                             if root.active-view == 4:
@@ -783,31 +820,6 @@ Rectangle { height: 14px; }
                                                 RailRow { clicked => { root.show-settings = true; } IconSettings { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                         }
                                     }
-                                    // ---- extras below the web drawer items (expanded only) ----
-                                    if root.rail-expanded:
-                                        extras := VerticalLayout {
-                                            spacing: 2px;
-                                            Divider {}
-                                            SidebarRow { labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } WebIconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                            SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 2; label: "Vault"; meta: ""; clicked => { root.layout-selected(2); } IconPanelLeft { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                            SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 4; label: "Graph"; meta: ""; clicked => { root.layout-selected(4); } IconLink2 { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                                                                        Rectangle { height: 14px; }
-                                            HorizontalLayout {
-                                                padding-left: 8px;
-                                                height: 30px;
-                                                Text { text: "TAGS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
-                                            }
-                                            for tag[ti] in root.tags:
-                                                tagRow := SidebarRow {
-                                                    labels: true;
-                                                    label: "#  " + tag.name;
-                                                    meta: tag.meta;
-                                                    selected: root.active-tag == tag.name;
-                                                    clicked => { root.tag-selected(tag.name); }
-                                                    IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
-                                                }
-                                            SidebarRow { labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
-                                        }
                                     Divider {}
                                     Rectangle { height: 8px; }
                                     if root.rail-expanded:
