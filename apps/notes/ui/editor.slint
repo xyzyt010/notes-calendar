@@ -625,9 +625,15 @@ export component EditorPane inherits Rectangle {
 
             height: 34px;
 
-            Rectangle { height: 1px; width: 100%; background: Theme.border; }
+            // Pin x/y: an unpinned child is centred by the parent here, which
+            // put this rule at the bar's middle and through the text.
+            Rectangle { x: 0px; y: 0px; width: 100%; height: 1px; background: Theme.border; }
 
             HorizontalLayout {
+                x: 0px;
+                y: 1px;
+                width: 100%;
+                height: parent.height - 1px;
 
                 padding-left: 26px;
 
