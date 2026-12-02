@@ -1007,6 +1007,9 @@ fn activity_strings(s: &AppState, id: Uuid) -> Vec<String> {
 }
 
 fn graph_dimensions(ui: &MainWindow) -> (f32, f32) {
+    // The GraphView fills the content region (window minus the drawer) and the app
+    // column clips it to (window - topbar 64 - statusbar 26), so the node layout
+    // space is exactly the visible canvas.
     let physical = ui.window().size();
     let scale = ui.window().scale_factor().max(0.5);
     let w = physical.width as f32 / scale;
@@ -1014,14 +1017,13 @@ fn graph_dimensions(ui: &MainWindow) -> (f32, f32) {
     let sidebar = if ui.get_compact() {
         0.0
     } else if ui.get_sidebar_open() || ui.get_rail_hover() {
-        sidebar_width()
+        ui.get_drawer_width()
     } else {
         rail_width()
     };
-    ((w - 72.0 - sidebar).max(320.0), (h - 64.0).max(240.0))
+    ((w - sidebar).max(320.0), (h - 64.0 - 26.0).max(240.0))
 }
 
-fn sidebar_width() -> f32 { 280.0 }
 fn rail_width() -> f32 { 64.0 }
 
 fn hash_uuid(id: Uuid) -> u64 {
@@ -3930,19 +3932,16 @@ pub fn run_ui() -> anyhow::Result<()> {
         let st = state.clone();
         let ui2 = ui.clone_strong();
         ui.on_graph_tick(move || {
-            let idle = {
-                let s = st.borrow();
-                s.graph_drag.is_none() && s.graph_rotate.is_none()
-            };
-            if idle {
-                st.borrow_mut().graph_yaw += 0.0032;
-                refresh_graph(&st, &ui2);
-            }
+            // The timer only runs while graph-interacting is set, so a tick is
+            // always a redraw of an in-flight drag/rotate (no idle spinning).
+            refresh_graph(&st, &ui2);
         });
     }
     {
         let st = state.clone();
+        let ui2x = ui.clone_strong();
         ui.on_graph_pointer_down(move |x, y, _alt| {
+            ui2x.set_graph_interacting(true);
             let hit = graph_hit(&st, x, y);
             let mut s = st.borrow_mut();
             match hit {
@@ -3997,6 +3996,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         let st = state.clone();
         let ui2 = ui.clone_strong();
         ui.on_graph_pointer_up(move |x, y, alt| {
+            ui2.set_graph_interacting(false);
             let press = st.borrow_mut().graph_press.take();
             let dragged = st.borrow_mut().graph_drag.take().map(|d| d.0);
             st.borrow_mut().graph_rotate = None;

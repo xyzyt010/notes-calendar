@@ -426,6 +426,8 @@ export component SearchBar inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder: "Search your notes";
     in-out property <int> focus-token: 0;
+    // Web @media (max-width:900px) hides .search .kbd.
+    in property <bool> compact: false;
     callback submitted();
     callback cleared();
 
@@ -492,7 +494,7 @@ export component SearchBar inherits Rectangle {
                         IconX { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; }
                     }
                     // Web .search .kbd: "Ctrl K" hint (Ctrl+K focuses search).
-                    if root.text == "":
+                    if root.text == "" && !root.compact:
                         Rectangle {
                             height: 22px;
                             border-radius: 6px;
@@ -1227,7 +1229,8 @@ export component TextButton inherits Rectangle {
     height: root.btn-h > 0px ? root.btn-h : root.text-only ? 40px : 38px;
     min-width: root.text-only ? 0px : 76px;
     horizontal-stretch: 0;
-    border-radius: root.text-only ? 9px : 9px;
+    // web: .login-card button radius 12px (--r-md), .btn-text 9px
+    border-radius: root.text-only ? 9px : Theme.r-md;
     background: root.text-only
         ? (ta.has-hover ? Theme.icon-hover-bg : transparent)
         : root.accent

@@ -185,6 +185,86 @@ Verifier: `[applock]` startup/sign-in lines (env `YELLOD_NOTES_DEBUG`) prove eac
 fired — `ok=false` for the wrong password, `ok=true` for the right one; the retry loop re-fires
 until the log count increases, so a pass is never a silent no-op.
 
+## v1.1.37 — 900px breakpoint, drawer order, icon strokes, graph, unlock card
+
+Every item below was measured against the deployed app (DOM probes on the web side, pixel-run
+scans + OCR on the native side) and re-verified 3× after the fix.
+
+### 900px compact breakpoint (web `@media (max-width: 900px)`)
+The web hides `.sidebar`/`.list-pane`, drops `.logo span` (the 26px ghost icon stays), drops
+`.search .kbd`, and shows `.empty-editor` until a note is selected.
+
+| # | Delta | Fix |
+|---|---|---|
+| 1 | native showed the note board; the web shows the empty state | layout 6 at compact with no note renders the web's `.empty-editor` (ghost 70px, 1.7-unit stroke, `Select a note to view` / `or create one with Ctrl+N`, 10px gaps) |
+| 2 | native brand hid only below 720px; the web hides `.logo span` below 900px | only the span hides (`visible: !root.compact`), the icon keeps its 38px column |
+| 3 | `.search .kbd` stayed visible | `SearchBar` hides the hint while compact |
+| 4 | search pill width was the content width | at compact the pill is the web's equal third of the free row: `(width - 238px)/3` → 221px @900 (measured 266 → 221) |
+| 5 | the compact drawer overlay could open | the web's sidebar is unreachable at ≤900px, so the web-exact layout has no compact drawer |
+
+Best-aligned full-frame diff of the compact empty state: **mean 1.016, 2.69 % px > 12** (was
+mean 12.61 / 16.2 % before, when the board was shown).
+
+### Web-exact sidebar (drawer) order and rows
+The web's sidebar is `[FOLDERS + folders][All notes, Pinned, Favorites, Archive, Trash][TAGS +
+tags][side-note]` — its note rows are appended to `#folderList`, i.e. they sit *between* the two
+headers.
+
+| # | Delta | Fix |
+|---|---|---|
+| 6 | FOLDERS/TAGS and the Light row were clipped away at 864px (the `sideScroll` Flickable showed ~4 rows) | the extras block (Light + FOLDERS/TAGS) moved out of the Flickable into the fixed footer |
+| 7 | FOLDERS/TAGS came *after* the note rows | the FOLDERS block moved above them, matching the web's order |
+| 8 | the drawer had a "Notes" head row the web does not have | the head is hidden in web-exact |
+| 9 | the Favorites row was hidden in web-exact, but the web's sidebar has it | the row renders, with the web's polygon-star glyph (`WebIconStar`) |
+| 10 | `#menuBtn` did nothing in web-exact | the web sets `.sidebar { display:none }`, so the hamburger now hides the 264px column (`drawer-width 264 ↔ 0`) and the content expands (no transition, like the web) |
+
+OCR of the native drawer after the fix: `FOLDERS, Pinned, Archive, Trash, Favorites, TAGS,
+Light, Layout: Web exact, Everything you write is stored locally…` — the web reads
+`FOLDERS, All notes, Pinned, Favorites, Archive, Trash, TAGS, Everything you write is stored locally…`.
+
+### Icon stroke weights (every stroked icon)
+The web draws its icons as SVGs with `viewBox="0 0 24 24"` and `stroke-width` in **viewBox units**,
+so the physical stroke scales with the rendered size: 2 units at 17px → 1.42 logical px, at 26px →
+2.17, at 52px → 4.33 (and `.newbtn` uses 2.2 units, `.empty-editor` 1.7). The native hardcoded
+`stroke-width: 2px` for every size, so small icons were too heavy and the 52px login logo far too
+light (measured: native logo strokes 2px vs the web's 3px). `icons.slint`/`web-icons.slint` now
+scale the stroke with the icon's own `preferred-width` (43 + 7 icons); the empty-editor ghost uses
+the web's 1.7-unit value at 70px.
+
+### Editor head icons
+The web's `#pinBtn`/`#favBtn` only set `style.color`; `.iconbtn svg { stroke: var(--text-dim) }`
+still wins, so the icons stay `rgb(154,160,166)` even when the note is pinned/favourite (measured
+with a pinned note open). The native now keeps `Theme.icon` in both states and uses the web's
+star glyph for the favourite button.
+
+### Graph view
+- **Idle auto-rotation removed** (`graphTimer` only runs while `graph-interacting`): the old
+  0.0032 rad/tick spinning made *every* graph frame non-reproducible (all 5 states differed in
+  all 3 rounds) and has no web counterpart.
+- **Canvas geometry fixed**: `graph_dimensions` subtracted a hardcoded 280px sidebar and a magic
+  72px and ignored the statusbar, so the hub sat 44 lg px left of centre and node space was
+  clipped. It now uses the real drawer width and `(h - topbar 64 - statusbar 26)`.
+
+### Vault panes (measured against the web's `.list-pane`/`.editor-pane` metrics)
+list column 260 → 264px (`.sidebar`), `VAULT` header 13px/500/0.52 → 11px/700/1px
+(`.list-header`), doc title 28px/500/−0.4 → 27px/600/−0.3 (`.editor-title`), body 15 → 14.5px
+(`.editor-content`), and the empty state is the web's two-line `.empty-editor` shape.
+
+### Unlock card (the native counterpart of the web `#login`)
+card 400 → 380px, padding 42/42/46/32 → 34/34/36/36, logo 56px lock → 52px accent ghost,
+title 28px/400 → 24px/600/−0.3px in a 33px line box, subtitle 14 → 13px, input 52px/15px →
+44px/14.5px on `--surface-2` with a transparent→accent focus border, `TextButton` radius 9 →
+12px on the non-text-only variant.
+
+### Verification (this build)
+Login/unlock loop 3× byte-identical per state — gate `51ebad0d…`, wrong password
+`25a9a612…` (danger text `y 625..635`, 204 px), app `b06ab360…`, lock → gate `51ebad0d…`
+(= the startup gate). Web side 3× byte-identical: gate `e679f163…`, error `decf3be4…`,
+app `e074219d…`. Board full-frame best-aligned diff vs the web: mean 4.80 / 6.15 %.
+
+Gates: `cargo test -p notes` (4 passed), `cargo clippy -p notes --all-targets` (clean),
+release `notes.exe` 14.82 MB (limit 20 MB).
+
 Known residual: the native dots are marginally fatter (5–7 vs 4–5 physical px) — a sub-pixel
 difference in the mask glyph's ink ratio; pitch and extent match.
 

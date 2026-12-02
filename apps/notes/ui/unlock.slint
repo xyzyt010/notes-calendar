@@ -30,7 +30,7 @@ export component UnlockOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: min(400px, parent.width - 48px);
+                width: min(380px, parent.width - 48px); // web .login-card width
                 height: card.preferred-height;
                 border-radius: 16px;
                 background: Theme.card-bg;
@@ -40,53 +40,61 @@ export component UnlockOverlay inherits Rectangle {
                 drop-shadow-offset-y: 30px;
                 drop-shadow-color: #00000080;
                 card := VerticalLayout {
-                    padding-left: 42px;
-                    padding-right: 42px;
-                    padding-top: 46px;
-                    padding-bottom: 32px;
-                    spacing: 12px;
+                    padding-left: 34px;
+                    padding-right: 34px;
+                    padding-top: 36px;
+                    padding-bottom: 36px; // web .login-card padding 36px 34px
+                    spacing: 0px;
                     alignment: center;
 
                     HorizontalLayout {
                         alignment: center;
                         VerticalLayout {
                             alignment: center;
+                            // Web .login-card svg: the ghost logo, 52px, accent stroke.
                             if root.mode == 1:
-                                IconLock { stroke-color: Theme.text; preferred-width: 56px; preferred-height: 56px; }
+                                IconGhost { stroke-color: Theme.accent; preferred-width: 52px; preferred-height: 52px; }
                             if root.mode == 0:
                                 IconGhost { stroke-color: Theme.accent; preferred-width: 52px; preferred-height: 52px; }
                         }
                     }
+                    // Web .login-card h1: 24px/600/-0.3px in a 33px line box.
                     Text {
                         text: root.mode == 1 ? "Unlock" : "Create your vault";
-                        font-size: 28px;
-                        font-weight: 400;
+                        font-size: 24px;
+                        font-weight: 600;
+                        letter-spacing: -0.3px;
                         color: Theme.text;
                         horizontal-alignment: center;
+                        vertical-alignment: center;
+                        height: 33px;
                     }
+                    Rectangle { height: 5px; }
                     Text {
                         text: root.mode == 1
                             ? "Welcome back. Enter your password to decrypt your notes on this device."
                             : "Choose a strong password. It encrypts every title, body, tag and image on this device.";
-                        font-size: 14px;
+                        font-size: 13px;
                         color: Theme.text-dim;
+                        vertical-alignment: center;
+                        height: 18px; // web p line box
                         wrap: word-wrap;
                         horizontal-alignment: center;
                     }
-                    Rectangle { height: 4px; }
+                    Rectangle { height: 12px; } // web .login-card input margin-bottom
                     Rectangle {
-                        height: 52px;
+                        height: 44px; // web .login-card input
                         border-radius: 12px;
-                        background: transparent;
+                        background: Theme.surface-2;
                         border-width: 1px;
-                        border-color: passwordInput.has-focus ? Theme.accent : Theme.border;
+                        border-color: passwordInput.has-focus ? Theme.accent : transparent;
                         animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         passwordInput := TextInput {
-                            x: 17px;
-                            width: parent.width - 60px;
+                            x: 14px;
+                            width: parent.width - 28px;
                             height: 100%;
                             input-type: root.show-password ? InputType.text : InputType.password;
-                            font-size: 15px;
+                            font-size: 14.5px;
                             color: Theme.text;
                             vertical-alignment: center;
                             selection-background-color: Theme.accent-soft;
@@ -101,17 +109,17 @@ export component UnlockOverlay inherits Rectangle {
                         }
                         if root.password == "":
                             Text {
-                                x: 17px;
-                                width: parent.width - 60px;
+                                x: 14px;
+                                width: parent.width - 28px;
                                 height: 100%;
                                 text: root.mode == 1 ? "Password" : "New password (min 8 characters)";
-                                font-size: 15px;
+                                font-size: 14.5px;
                                 color: Theme.text-faint;
                                 vertical-alignment: center;
                             }
                         IconButton {
-                            x: parent.width - 42px;
-                            y: 8px;
+                            x: parent.width - 40px;
+                            y: 4px;
                             size: 36px;
                             clicked => { root.show-password = !root.show-password; }
                             if root.show-password:

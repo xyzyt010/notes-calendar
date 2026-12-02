@@ -9,7 +9,7 @@ import {
     IconChevronUp, IconChevronDown, IconDownload, IconExternalLink, IconDroplet,
 } from "../../shared-ui/icons.slint";
 import {
-    WebIconPin, WebIconArchive, WebIconTrash,
+    WebIconPin, WebIconStar, WebIconArchive, WebIconTrash,
 } from "../../shared-ui/web-icons.slint";
 import {
     IconButton, FolderData, NoteImageData, ChecklistItemData, TextButton, NoteCheckBox,
@@ -150,13 +150,14 @@ export component EditorPane inherits Rectangle {
                 IconButton {
                     size: 36px;
                     clicked => { root.toggle-pin(); }
-                    if root.editor-pinned: WebIconPin { stroke-color: Theme.accent; preferred-width: 20px; preferred-height: 20px; }
-                    if !root.editor-pinned: WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                    // Web: #pinBtn keeps stroke --text-dim even when pinned
+                    // (its JS only sets style.color).
+                    WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                 }
                 // Web .editor-head: favorite, archive, color, copy, trash.
                 IconButton { size: 36px; clicked => { root.toggle-favorite(); }
-                    if root.editor-favorite: IconStarFilled { stroke-color: Theme.accent; preferred-width: 20px; preferred-height: 20px; }
-                    if !root.editor-favorite: IconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                    // Web: #favBtn keeps stroke --text-dim (see the pin button).
+                    WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                 IconButton { size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }

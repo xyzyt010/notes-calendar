@@ -146,12 +146,13 @@ export component VaultView inherits Rectangle {
 
                         HorizontalLayout {
                             spacing: 8px;
+                            // Web .editor-title: 27px / 600 / -0.3px.
                             TextInput {
                                 text <=> root.doc-title;
-                                font-size: 28px;
-                                font-weight: 500;
+                                font-size: 27px;
+                                font-weight: 600;
                                 color: Theme.text;
-                                letter-spacing: -0.4px;
+                                letter-spacing: -0.3px;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                                 selection-background-color: Theme.accent-soft;
@@ -168,11 +169,12 @@ export component VaultView inherits Rectangle {
                         }
                         Rectangle { height: 1px; background: Theme.border; }
                         if !root.source-mode:
+                            // Web .editor-content: 14.5px / line-height 1.6.
                             StyledText {
                                 text: root.doc-markdown;
                                 default-color: Theme.text;
                                 link-color: Theme.accent;
-                                default-font-size: 15px;
+                                default-font-size: 14.5px;
                             }
                         if root.source-mode:
                             TextInput {

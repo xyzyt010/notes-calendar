@@ -13,7 +13,7 @@ import {
     Toast, NoteData, FolderData, TagData, TextButton, EmptyState,
     NoteImageData, ChecklistItemData, GraphNodeData, GraphLinkData, DoodleStrokeData,
 } from "../../shared-ui/components.slint";
-import { WebIconMenu, WebIconPlus, WebIconLogout } from "../../shared-ui/web-icons.slint";
+import { WebIconMenu, WebIconPlus, WebIconLogout, WebIconStar } from "../../shared-ui/web-icons.slint";
 import { NoteListPanel } from "note-grid.slint";
 import { EditorPane } from "editor.slint";
 import { NewNoteComposer } from "composer.slint";
@@ -67,44 +67,10 @@ component DrawerMenu inherits VerticalLayout {
     Rectangle { height: 8px; }
     SidebarRow { visible: root.layout-style != 6; labels: true; label: "Settings"; meta: ""; clicked => { root.settings-requested(); } IconSettings { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
     Divider {}
-    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } IconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+    SidebarRow { labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } WebIconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
     SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 2; label: "Vault"; meta: ""; clicked => { root.layout-selected(2); } IconPanelLeft { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
     SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 4; label: "Graph"; meta: ""; clicked => { root.layout-selected(4); } IconLink2 { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
     SidebarRow { labels: true; label: root.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
-    Rectangle { height: 14px; }
-    HorizontalLayout {
-        padding-left: 8px;
-        height: 30px;
-        Text { text: "FOLDERS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
-        IconButton { size: 28px; clicked => { root.new-folder(); } IconFolderPlus { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; } }
-    }
-    if root.new-folder-open:
-        Rectangle {
-            height: 38px;
-            border-radius: Theme.r-md;
-            background: Theme.surface-2;
-            TextInput {
-                x: 12px; width: parent.width - 24px; height: 100%; single-line: true;
-                font-size: 13.5px; color: Theme.text; vertical-alignment: center; text <=> root.new-folder-name;
-                selection-background-color: Theme.accent-soft;
-                key-pressed(event) => {
-                    if event.text == "\n" { root.create-folder(self.text); return accept; }
-                    if event.text == "\u{1b}" { root.cancel-new-folder(); return accept; }
-                    reject
-                }
-            }
-        }
-    for folder[fi] in root.folders:
-        SidebarRow {
-            labels: true;
-            label: folder.name;
-            meta: folder.meta;
-            selected: root.active-folder == folder.id;
-            show-delete: true;
-            clicked => { root.folder-selected(folder.id); }
-            delete => { root.delete-folder(folder.id); }
-            IconFolder { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
-        }
     Rectangle { height: 14px; }
     HorizontalLayout {
         padding-left: 8px;
@@ -120,6 +86,7 @@ component DrawerMenu inherits VerticalLayout {
             clicked => { root.tag-selected(tag.name); }
             IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
         }
+    SidebarRow { labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
     Divider {}
     Rectangle { height: 8px; }
     SidebarRow { labels: true; label: "Layout: " + (root.layout-style == 1 ? "Notion" : root.layout-style == 2 ? "Obsidian" : root.layout-style == 3 ? "Neomorph" : root.layout-style == 4 ? "3D graph" : root.layout-style == 5 ? "Web" : root.layout-style == 6 ? "Web exact" : "Keep"); meta: ""; clicked => { root.layout-selected(root.layout-style == 6 ? 0 : root.layout-style + 1); } IconLayoutGrid { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
@@ -255,6 +222,9 @@ export component MainWindow inherits Window {
     in-out property <string> app-login-pass: "";
     in-out property <string> app-login-error: "";
     in-out property <bool> app-lock-enabled: false;
+    // Graph: true only while dragging/rotating (the web has no graph, and an
+    // idle spin made every frame non-reproducible).
+    in-out property <bool> graph-interacting: false;
     in-out property <bool> vault-mismatch: false;
     in-out property <int> vault-mode: 1;
     in-out property <string> vault-password: "";
@@ -496,7 +466,12 @@ export component MainWindow inherits Window {
         if root.rail-inside { railOpenTimer.restart(); } else { railCloseTimer.restart(); }
     }
     changed rail-expanded => {
-        if !root.compact { root.drawer-width = root.rail-expanded ? (root.pure-web ? 264px : 280px) : (root.pure-web ? 264px : 64px); }
+        if !root.compact {
+            // Web #menuBtn sets .sidebar { display:none } and .content expands.
+            root.drawer-width = root.pure-web
+                ? (root.rail-expanded ? 264px : 0px)
+                : (root.rail-expanded ? 280px : 64px);
+        }
     }
     // Web parity: the drawer is a fixed 264px column (never a 64px rail).
     init => { if root.pure-web && !root.compact { root.drawer-width = 264px; root.sidebar-open = true; } }
@@ -529,7 +504,8 @@ export component MainWindow inherits Window {
 
     graphTimer := Timer {
         interval: 33ms;
-        running: root.layout-style == 4 && root.vault-unlocked;
+        // Web parity + reproducibility: no idle auto-rotation.
+        running: root.layout-style == 4 && root.vault-unlocked && root.graph-interacting;
         triggered => { root.graph-tick(); }
     }
 
@@ -603,7 +579,8 @@ export component MainWindow inherits Window {
                                 WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             brand := HorizontalLayout {
-                                visible: root.width > 720px;
+                                // Web @media (max-width:900px) hides only .logo span;
+                                // the 26px ghost icon stays (and keeps its 36px column).
                                 spacing: 10px;
                                 padding-left: 6px;   // web .logo padding: 0 6px
                                 padding-right: 6px;
@@ -616,15 +593,22 @@ export component MainWindow inherits Window {
                                     letter-spacing: -0.2px; // web .logo span letter-spacing
                                     color: Theme.text;
                                     vertical-alignment: center;
+                                    // Web @media (max-width:900px) hides .logo span.
+                                    visible: !root.compact;
                                 }
                             }
                             Rectangle { horizontal-stretch: 1; }
                             searchWrap := Rectangle {
                                 visible: !root.show-settings;
-                                width: min(560px, root.width * 0.46); // web min(560px, 46vw)
+                                // web min(560px, 46vw); at <=900px the web switches the
+                                // pill to flex:1 alongside two flex:1 spacers, i.e. an
+                                // equal third of the free row: (width - 238px)/3 measured
+                                // on the deployed topbar at 900px (223px wide, left 335).
+                                preferred-width: root.compact ? ((root.width - 238px) / 3) : min(560px, root.width * 0.46);
                                 height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
+                                    compact: root.compact;
                                     placeholder: root.active-view == 1 ? "Search pinned" : root.active-view == 3 ? "Search archive" : root.active-view == 4 ? "Search trash" : "Search your notes";
                                     text <=> root.search-text;
                                     focus-token <=> root.search-focus-token;
@@ -694,12 +678,13 @@ export component MainWindow inherits Window {
 
                         // ---- icon rail (webapp parity): 64px icons, expands to 280px on hover/pin ----
                         sidebar := Rectangle {
-                            visible: !root.compact;
+                            // Web: no sidebar at <=900px, and the hamburger hides it.
+                            visible: !root.compact && (!root.pure-web || root.sidebar-open);
                             x: 0px;
                             y: 0px;
                             width: root.drawer-width;
                             height: 100%;
-                            animate width { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                            animate width { duration: root.pure-web ? 0ms : 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                             background: Theme.drawer-bg;
                                 railTa := TouchArea {
                                     // Empty-rail areas (gaps/padding): rows
@@ -718,8 +703,9 @@ export component MainWindow inherits Window {
                                     padding-bottom: 10px;
                                     spacing: 2px;
 
-                                    // drawer head (web shows the signed-in user; local app shows product name)
-                                    if root.rail-expanded:
+                                    // Web .sidebar has no head row: it starts with the
+                                    // FOLDERS header, so the head is a native extra.
+                                    if root.rail-expanded && !root.pure-web:
                                         Text { text: "Notes"; font-size: 13px; color: Theme.text-dim; horizontal-stretch: 1; height: 28px; vertical-alignment: center; wrap: no-wrap; overflow: elide; }
 
                                     sideScroll := Flickable {
@@ -728,6 +714,41 @@ export component MainWindow inherits Window {
                                         content-height: sideColumn.preferred-height;
 
                                         sideColumn := VerticalLayout {
+Rectangle { height: 14px; }
+    HorizontalLayout {
+        padding-left: 8px;
+        height: 30px;
+        Text { text: "FOLDERS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
+        IconButton { size: 28px; clicked => { root.new-folder(); } IconFolderPlus { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; } }
+    }
+    if root.new-folder-open:
+        Rectangle {
+            height: 38px;
+            border-radius: Theme.r-md;
+            background: Theme.surface-2;
+            TextInput {
+                x: 12px; width: parent.width - 24px; height: 100%; single-line: true;
+                font-size: 13.5px; color: Theme.text; vertical-alignment: center; text <=> root.new-folder-name;
+                selection-background-color: Theme.accent-soft;
+                key-pressed(event) => {
+                    if event.text == "\n" { root.create-folder(self.text); return accept; }
+                    if event.text == "\u{1b}" { root.cancel-new-folder(); return accept; }
+                    reject
+                }
+            }
+        }
+    for folder[fi] in root.folders:
+        SidebarRow {
+            labels: true;
+            label: folder.name;
+            meta: folder.meta;
+            selected: root.active-folder == folder.id;
+            show-delete: true;
+            clicked => { root.folder-selected(folder.id); }
+            delete => { root.delete-folder(folder.id); }
+            IconFolder { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
+        }
+    
                                             spacing: 2px;
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "All notes"; meta: ""; clicked => { root.view-selected(0); } IconBrand { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
@@ -760,67 +781,33 @@ export component MainWindow inherits Window {
                                                 SidebarRow { visible: root.layout-style != 6; labels: true; label: "Settings"; meta: ""; clicked => { root.show-settings = true; } IconSettings { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
                                             if !(root.rail-expanded):
                                                 RailRow { clicked => { root.show-settings = true; } IconSettings { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
-                                            // ---- extras below the web drawer items (expanded only) ----
-                                            if root.rail-expanded:
-                                                extras := VerticalLayout {
-                                                    spacing: 2px;
-                                                    Divider {}
-                                                    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } IconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                                    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 2; label: "Vault"; meta: ""; clicked => { root.layout-selected(2); } IconPanelLeft { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                                    SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 4; label: "Graph"; meta: ""; clicked => { root.layout-selected(4); } IconLink2 { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
-                                                    SidebarRow { labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
-                                                    Rectangle { height: 14px; }
-                                                    HorizontalLayout {
-                                                        padding-left: 8px;
-                                                        height: 30px;
-                                                        Text { text: "FOLDERS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
-                                                        IconButton { size: 28px; clicked => { root.new-folder(); } IconFolderPlus { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; } }
-                                                    }
-                                                    if root.new-folder-open:
-                                                        folderInputRow := Rectangle {
-                                                            height: 38px;
-                                                            border-radius: Theme.r-md;
-                                                            background: Theme.surface-2;
-                                                            folderInput := TextInput {
-                                                                x: 12px; width: parent.width - 24px; height: 100%; single-line: true;
-                                                                font-size: 13.5px; color: Theme.text; vertical-alignment: center; text <=> root.new-folder-name;
-                                                                selection-background-color: Theme.accent-soft;
-                                                                key-pressed(event) => {
-                                                                    if event.text == "\n" { root.create-folder(self.text); return accept; }
-                                                                    if event.text == "\u{1b}" { root.cancel-new-folder(); return accept; }
-                                                                    reject
-                                                                }
-                                                            }
-                                                        }
-                                                    for folder[fi] in root.folders:
-                                                        folderRow := SidebarRow {
-                                                            labels: true;
-                                                            label: folder.name;
-                                                            meta: folder.meta;
-                                                            selected: root.active-folder == folder.id;
-                                                            show-delete: true;
-                                                            clicked => { root.folder-selected(folder.id); }
-                                                            delete => { root.delete-folder(folder.id); }
-                                                            IconFolder { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
-                                                        }
-                                                    Rectangle { height: 14px; }
-                                                    HorizontalLayout {
-                                                        padding-left: 8px;
-                                                        height: 30px;
-                                                        Text { text: "TAGS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
-                                                    }
-                                                    for tag[ti] in root.tags:
-                                                        tagRow := SidebarRow {
-                                                            labels: true;
-                                                            label: "#  " + tag.name;
-                                                            meta: tag.meta;
-                                                            selected: root.active-tag == tag.name;
-                                                            clicked => { root.tag-selected(tag.name); }
-                                                            IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
-                                                        }
-                                                }
                                         }
                                     }
+                                    // ---- extras below the web drawer items (expanded only) ----
+                                    if root.rail-expanded:
+                                        extras := VerticalLayout {
+                                            spacing: 2px;
+                                            Divider {}
+                                            SidebarRow { labels: true; selected: root.active-view == 2; label: "Favorites"; meta: ""; clicked => { root.view-selected(2); } WebIconStar { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                            SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 2; label: "Vault"; meta: ""; clicked => { root.layout-selected(2); } IconPanelLeft { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                            SidebarRow { visible: root.layout-style != 6; labels: true; selected: root.layout-style == 4; label: "Graph"; meta: ""; clicked => { root.layout-selected(4); } IconLink2 { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; } }
+                                                                                        Rectangle { height: 14px; }
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                height: 30px;
+                                                Text { text: "TAGS"; font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
+                                            }
+                                            for tag[ti] in root.tags:
+                                                tagRow := SidebarRow {
+                                                    labels: true;
+                                                    label: "#  " + tag.name;
+                                                    meta: tag.meta;
+                                                    selected: root.active-tag == tag.name;
+                                                    clicked => { root.tag-selected(tag.name); }
+                                                    IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                                }
+                                            SidebarRow { labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
+                                        }
                                     Divider {}
                                     Rectangle { height: 8px; }
                                     if root.rail-expanded:
@@ -843,13 +830,29 @@ export component MainWindow inherits Window {
                             y: 0px;
                             width: parent.width - (root.compact ? 0px : root.drawer-width);
                             height: 100%;
-                            animate x { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
-                            animate width { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                            animate x { duration: root.pure-web ? 0ms : 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                            animate width { duration: root.pure-web ? 0ms : 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
                             background: Theme.bg;
                             clip: true;
 
                             // compact (phone): board or full-screen editor
-                            if root.layout-style != 2 && root.layout-style != 4 && root.compact && !root.has-note:
+                            // Web @media (max-width:900px): .sidebar and .list-pane are
+                            // display:none and .editor-pane is flex:1, so with no note
+                            // selected the web-exact layout shows .empty-editor.
+                            if root.layout-style == 6 && root.compact && !root.has-note:
+                                Rectangle {
+                                    width: 100%;
+                                    height: root.height - 64px;
+                                    background: Theme.bg;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 10px; // web .empty-editor gap
+                                        HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; stroke-width: 4.96px; } }
+                                        Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
+                                        Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
+                                    }
+                                }
+                            if root.layout-style != 2 && root.layout-style != 4 && root.layout-style != 6 && root.compact && !root.has-note:
                                 boardPane := Rectangle {
                                     width: 100%;
                                     height: root.height - 64px;
@@ -1268,7 +1271,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                         if !root.has-note:
                                             VerticalLayout {
                                                 alignment: center;
-                                                HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; } }
+                                                spacing: 10px; // web .empty-editor gap
+                                                HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 70px; preferred-height: 70px; stroke-width: 4.96px; } }
                                                 Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
                                                 Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
                                             }
@@ -1303,7 +1307,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                 }
 
                             if root.layout-style == 4:
-                                GraphView {
+                                graphElem := GraphView {
                                     width: 100%;
                                     horizontal-stretch: 1;
                                     height: root.height - 64px;
@@ -1831,14 +1835,16 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         }
                         HorizontalLayout {
                             x: 40px; y: parent.height - 62px; width: parent.width - 80px; height: 30px;
-                            Text { text: root.image-preview-name + "  ·  " + root.image-preview-size; font-size: 12px; color: #e8eaed; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: root.image-preview-name + "  ·  " + root.image-preview-size; font-size: 12px; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
                             TextButton { label: "Download " + root.image-preview-name; emphasis: true; clicked => { root.image-download-preview(); } }
                         }
                     }
 
                 // Compact (phone) drawer: overlay panel + scrim, like web
                 // `.drawer { width: min(280px, 80vw); top: 56px }` + `.drawer-scrim`.
-                if root.compact && root.sidebar-open:
+                // The web hides .sidebar at <=900px and its hamburger cannot
+                // reopen it, so the web-exact layout has no compact drawer.
+                if root.compact && root.sidebar-open && !root.pure-web:
                     Rectangle {
                         x: 0px; y: 56px; width: 100%; height: 100%;
                         // Web .drawer-scrim is a transparent click-catcher.
@@ -1846,7 +1852,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         TouchArea { clicked => { root.sidebar-open = false; } }
                     }
                     Rectangle {
-                        visible: root.compact && root.sidebar-open;
+                        visible: root.compact && root.sidebar-open && !root.pure-web;
                         x: 0px; y: 56px;
                         width: min(280px, parent.width - parent.width / 5);
                         height: parent.height - 56px;
