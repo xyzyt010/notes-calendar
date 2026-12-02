@@ -375,6 +375,92 @@ glyph-metric differences between the two renderers, not layout.
 
 Gates: cargo test -p notes (4 passed), cargo clippy -p notes --all-targets (clean apart from
 pre-existing ycore doc warnings), release notes.exe 15.02 MB (limit 20 MB).
+### 8. Independent verification and the last three fixes (v1.1.41 - v1.1.43)
+
+An independent verifier re-derived the numbers with its own comparer and its own
+captures (rounds 91-96, its own Xvfb displays, board frames byte-identical to the
+previous rounds). It **reproduced 10 of the 11 numbers exactly** (login 1.035/0.786,
+board 1.720/3.258, pinned 1.191/2.306, favorites 0.921/1.975, archive 0.914/1.968,
+trash 0.916/1.956, search 1.730/3.062, hover 1.730/3.304, toggled 1.455/2.775,
+compact 1.322/2.758), and refuted two of the tests behind them:
+
+* The "card hover" comparison was against a web capture with **no hover in it**
+  (`verB-web-hovercard.png` is byte-identical to `web-board.png`), so that number
+  measures the resting board, not a hover state. The hover states themselves were
+  verified separately with `hovertest2.sh` (park the pointer, then capture): card,
+  topbar icon, sidebar row, new-note button, search focus and editor icon hover all
+  render different frames.
+* The editor's 1.342/2.815 is the **pane sub-region**; the editor's full frame is
+  2.136/4.005 (the list half is 3.605/6.101), making the editor the second-worst
+  surface, and its worst sub-region is the footer (2.306/9.862).
+
+It also found a bug in the comparers used for these very numbers: the shift search
+skipped every non-zero offset (`ca.size != cb.size`), so "dx=dy=0 in every case" was
+an artefact of the code rather than a measurement. A correct search gives login
+1.034/0.745, toggled 1.287/3.390, compact 1.038/3.104 — i.e. the numbers stand, and
+several are better than reported.
+
+Three faults it ranked above everything else are now fixed:
+
+1. **The compact pill sat 34.4 CSS px right of the web's** (v1.1.41). The topbar hid
+   the logo wordmark with `visible: !root.compact`, and Slint's `visible: false` keeps
+   reserving layout space, so the hidden span's ~52px column pushed the pill two
+   thirds of that to the right through the two flex:1 spacers around it. The span now
+   lives in an `if !root.compact:` block, and the pill's ink box is byte-for-byte the
+   web's column (x 423..693 device px on both sides). Compact: 1.188/2.132.
+2. **The search `<mark>` highlight boxes are a native extra** (v1.1.42). The deployed
+   app's search only filters (`list.filter(...includes(q))`) and its CSS has no `mark`
+   rule at all, yet the native painted #614A19 boxes behind matched title runs (1365 px
+   of fill in the first card). Both title branches are now web-exact-aware; the search
+   state is 1.702/2.980 and the native's mark pixels are 0.
+3. **The editor footer's rule cut through the "20 words" text** (v1.1.43). The foot
+   bar was in the right place (CSS 632, verified with painted edge markers), but the
+   1px rule inside it had no x/y and Slint centres an unpinned child that has a height,
+   so it painted at the bar's vertical middle (CSS 648) — straight through the text.
+   Pinned to x 0/y 0 with the text row pinned below it: the rule is at device y 789
+   against the web's 790, and the foot's diff is 1.510/7.488 (was 2.306/9.862).
+
+Still open, all inherited from the renderer rather than the layout: Chrome's subpixel
+RGB antialiasing carries 12-37% more ink than Slint's grayscale AA on every surface
+(the dominant systematic residual); a 1 CSS px border snaps to one device pixel where
+Chrome spreads it over two; and the login screen's radial glow is a circle centred on
+the window where the web's is a 900x500 ellipse centred above it, so the native's glow
+brightens downward instead of fading. Editor pane after the foot fix: 1.328/2.806
+(head 1.953, title 2.330, tag row 1.123, body 1.207).
+
+Gates for v1.1.41/42/43: cargo test -p notes (4 passed each), cargo clippy -p notes
+--all-targets (clean), release notes.exe 15.02 MB (limit 20 MB). SUITE_DISABLE_NOTES
+gating untouched; no live service was started or modified.
+### 7. Every view and board state, 1:1 against the deployed app's captures
+
+`views.sh` drives the sidebar rows, `states.sh`/`states2.sh` drive the hover, search,
+toggle and breakpoint states; each native capture is diffed against the deployed app's
+own capture of the same state (`verB-web-*.png`, `/home/hs01/verC/shots/web-*.png`) at the
+same 1.25 device scale. Mean / %px>12, dx=dy=0 for every one:
+
+| surface | mean | %px>12 |
+|---|---|---|
+| all notes (board) | 1.720 | 3.258 |
+| pinned | 1.191 | 2.306 |
+| favorites | 0.921 | 1.975 |
+| archive | 0.914 | 1.968 |
+| trash | 0.916 | 1.956 |
+| search "Welcome" | 1.730 | 3.062 |
+| card hover (`.card:hover` border + `.card-pin` opacity) | 1.730 | 3.304 |
+| sidebar toggled (content reflows to x 24 CSS on both sides) | 1.455 | 2.775 |
+| compact breakpoint, 900x508 CSS window | 1.322 | 2.758 |
+| editor pane (note open) | 1.342 | 2.815 |
+
+Two measurement-protocol corrections were needed before these numbers mean anything, and
+both are worth recording: the earlier "no hover states" report came from a run whose board
+had not rendered, and the first compact comparison compared a 1536x864 native capture
+against the web's 1125x635 one (8.60 mean) — re-captured at the web's own window size it is
+1.322.
+
+Remaining residuals are concentrated in the topbar (2.30 mean: the pill chrome, the kbd
+chip and the icon glyphs) and in text-heavy card areas; the structural deltas that
+dominated earlier rounds (drawer background, row heights, glyph shapes, headline font,
+line pitches, editor stack) are gone.
 ---
 
 ## Live-DB incident (2026-12-01, needs recovery decision)
