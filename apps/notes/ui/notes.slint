@@ -596,6 +596,13 @@ export component MainWindow inherits Window {
                                 padding-left: 6px;   // web .logo padding: 0 6px
                                 padding-right: 6px;
                                 VerticalLayout { alignment: center; IconGhost { preferred-width: 26px; preferred-height: 26px; stroke-color: Theme.accent; } }
+                                // Web @media (max-width:900px) hides .logo span.
+                                // Slint's visible:false keeps reserving the span's
+                                // ~52px column, and with flex:1 spacers on both sides
+                                // of the pill that pushes the pill 2/3 of it (34 CSS
+                                // px) right of the web's 335.2. An if block removes it
+                                // from the layout entirely.
+                                if !root.compact:
                                 Text {
                                     // Web .logo span: static product name; the view name lives in .list-header.
                                     text: "Notes";
@@ -604,8 +611,6 @@ export component MainWindow inherits Window {
                                     letter-spacing: -0.2px; // web .logo span letter-spacing
                                     color: Theme.text;
                                     vertical-alignment: center;
-                                    // Web @media (max-width:900px) hides .logo span.
-                                    visible: !root.compact;
                                 }
                             }
                             Rectangle { horizontal-stretch: 1; }
