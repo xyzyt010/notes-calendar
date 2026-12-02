@@ -867,7 +867,9 @@ export component NoteCard inherits Rectangle {
             // Search mode: web wraps matched title runs in <mark>. Stacked
             // transparent TextInput selections paint the fill at Slint's
             // exact wrapped positions, preserving the title's typography.
-            if root.note.title-highlighted:
+            // The web has no <mark> in its search (it filters only), so the
+            // highlight boxes are a native extra: hidden in web-exact.
+            if root.note.title-highlighted && !Theme.web-exact:
                 MarkedText {
                     horizontal-stretch: 1;
                     source-text: root.note.title;
@@ -880,7 +882,7 @@ export component NoteCard inherits Rectangle {
                     mark-fill: Theme.mark-bg;
                     text-align: center;
                 }
-            if !root.note.title-highlighted:
+            if !root.note.title-highlighted || Theme.web-exact:
                 Text {
                     horizontal-stretch: 1;
                     text: root.note.title == "" ? "Untitled" : root.note.title;
