@@ -1,0 +1,207 @@
+// Web login gate (#login / .login-card) — pixel parity with the deployed app.
+// Measurements come from the deployed DOM probes (docs/PARITY-LOG.md):
+//   #login     background: radial-gradient(900px 500px at 50% -10%, #0b326e33 0%, transparent 60%), var(--bg)
+//   .login-card width 380px, max-width 90vw, bg --surface #1b1c1d, 1px --border-strong #3c3d40,
+//               radius --r-lg 16px, padding 36px 34px, shadow 0 30px 80px #00000080, text-align center
+//   svg        52x52, stroke --accent #aecbfa, stroke-width 2, margin-bottom 14
+//   h1         24px / 600 / -0.3px --text
+//   p          13px --text-dim, margin 6px 0 24px
+//   input      44px, --surface-2 #232425, radius --r-md 12px, 1px transparent -> accent on focus (.15s),
+//              padding 0 14px, 14.5px, margin-bottom 12px  (no show/hide toggle on the web card)
+//   button     44px, --accent bg, --on-accent ink, radius 12px, 14.5px / 700, hover brightness(1.08) (.15s)
+//   .login-err 12.5px --danger #f2b8b5, min-height 18px, margin-top 10px
+
+import { Theme } from "../../shared-ui/theme.slint";
+import { IconGhost } from "../../shared-ui/icons.slint";
+
+export component LoginOverlay inherits Rectangle {
+    in-out property <string> username: "admin";
+    in-out property <string> password: "";
+    in-out property <string> error: "";
+    private property <bool> sign-hover: signTa.has-hover;
+
+    callback sign-in();
+    callback forgot();
+
+    width: 100%;
+    height: 100%;
+    background: Theme.bg;
+
+    // #login radial highlight: 900x500 at 50% -10%, fading to transparent at 60%.
+    Rectangle {
+        x: (parent.width - 900px) / 2;
+        y: -100px;
+        width: 900px;
+        height: 500px;
+        background: @radial-gradient(circle, #0b326e33 0%, #0b326e00 60%);
+    }
+
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(380px, parent.width - 48px);
+                height: card.preferred-height;
+                border-radius: 16px;
+                background: Theme.card-bg;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 80px;
+                drop-shadow-offset-y: 30px;
+                drop-shadow-color: #00000080;
+                card := VerticalLayout {
+                    padding-left: 34px;
+                    padding-right: 34px;
+                    padding-top: 36px;
+                    padding-bottom: 36px;
+                    spacing: 0px;
+
+                    // logo svg: 52x52 accent stroke, margin-bottom 14px
+                    HorizontalLayout {
+                        alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            IconGhost { stroke-color: Theme.accent; preferred-width: 52px; preferred-height: 52px; }
+                        }
+                    }
+                    // the web svg is inline: its line box adds ~5px of leading
+                    // below the 52px glyph before the h1's line box starts.
+                    Rectangle { height: 5px; }
+                    Rectangle { height: 14px; }
+
+                    Text {
+                        text: "Notes";
+                        font-size: 24px;
+                        font-weight: 600;
+                        letter-spacing: -0.3px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        height: 33px; // web h1 line box
+                    }
+                    // web p: 13px --text-dim, margin 6px 0 24px
+                    Rectangle { height: 6px; }
+                    Text {
+                        text: "Sign in to your private, local-first notes";
+                        font-size: 13px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        height: 18px; // web p line box
+                    }
+                    Rectangle { height: 24px; }
+
+                    // username input: 44px, --surface-2, radius 12, focus -> accent (.15s)
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: userInput.has-focus ? Theme.accent : transparent;
+                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        userInput := TextInput {
+                            x: 15px;
+                            width: parent.width - 30px;
+                            height: 100%;
+                            font-size: 14.5px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            selection-background-color: Theme.accent-soft;
+                            text <=> root.username;
+                            key-pressed(event) => {
+                                if event.text == "\n" { passInput.focus(); return accept; }
+                                reject
+                            }
+                        }
+                        if root.username == "":
+                            Text {
+                                x: 15px;
+                                width: parent.width - 30px;
+                                height: 100%;
+                                text: "Username";
+                                font-size: 14.5px;
+                                color: Theme.text-faint;
+                                vertical-alignment: center;
+                            }
+                    }
+                    Rectangle { height: 12px; }
+
+                    // password input
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: passInput.has-focus ? Theme.accent : transparent;
+                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        passInput := TextInput {
+                            width: parent.width - 30px;
+                            height: 100%;
+                            input-type: InputType.password;
+                            // Web dot pitch: Chrome's password dots are tight circles
+                            // 5.46px apart (measured on the deployed #login). Slint's
+                            // mask glyph advances 0.907em, so a 5.6px font size lands the
+                            // dots on the web's pitch.
+                            font-size: 5.6px;
+                            // Slint starts the mask at the field's origin; the web's dots
+                            // start with the placeholder's left edge, so the field (and so
+                            // its dots) sits 1.5px further right.
+                            x: 16.5px;
+                            vertical-alignment: center;
+                            selection-background-color: Theme.accent-soft;
+                            text <=> root.password;
+                            key-pressed(event) => {
+                                if event.text == "\n" { root.sign-in(); return accept; }
+                                reject
+                            }
+                        }
+                        if root.password == "":
+                            Text {
+                                x: 15px;
+                                width: parent.width - 30px;
+                                height: 100%;
+                                text: "Password";
+                                font-size: 14.5px;
+                                color: Theme.text-faint;
+                                vertical-alignment: center;
+                            }
+                    }
+                    Rectangle { height: 12px; }
+
+                    // submit: 44px accent, on-accent ink, 700, hover brightness(1.08) (.15s)
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: root.sign-hover ? #bcdbff : Theme.accent;
+                        animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        signTa := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.sign-in(); }
+                        }
+                        Text {
+                            text: "Sign in";
+                            font-size: 14.5px;
+                            font-weight: 700;
+                            color: Theme.on-accent;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    // .login-err: 12.5px danger, min-height 18px, margin-top 10px
+                    Rectangle { height: 10px; }
+                    Text {
+                        height: 18px;
+                        text: root.error;
+                        font-size: 12.5px;
+                        color: Theme.danger;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

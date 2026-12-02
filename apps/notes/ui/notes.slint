@@ -20,6 +20,7 @@ import { NewNoteComposer } from "composer.slint";
 import { VaultView } from "vault-view.slint";
 import { GraphView } from "graph-view.slint";
 import { UnlockOverlay } from "unlock.slint";
+import { LoginOverlay } from "login.slint";
 import { SettingsView } from "settings.slint";
 import { MarkdownGuide } from "markdown-guide.slint";
 import { DoodleOverlay } from "doodle.slint";
@@ -247,6 +248,13 @@ export component MainWindow inherits Window {
     // Vault / unlock state
     in-out property <bool> vault-enabled: false;
     in-out property <bool> vault-unlocked: true;
+    // App-lock login gate (web #login parity). app-locked is true when an app
+    // lock password is configured and has not been entered yet this session.
+    in-out property <bool> app-locked: false;
+    in-out property <string> app-login-user: "admin";
+    in-out property <string> app-login-pass: "";
+    in-out property <string> app-login-error: "";
+    in-out property <bool> app-lock-enabled: false;
     in-out property <bool> vault-mismatch: false;
     in-out property <int> vault-mode: 1;
     in-out property <string> vault-password: "";
@@ -357,6 +365,11 @@ export component MainWindow inherits Window {
     callback back-to-list();
     callback layout-selected(int);
     callback vault-unlock();
+    callback app-sign-in();
+    callback app-forgot-password();
+    callback app-lock-set(string, string);
+    callback app-lock-clear(string);
+    callback app-lock-now();
     callback vault-create-from-unlock();
     callback vault-forgot();
     callback lock-now();
@@ -646,7 +659,9 @@ export component MainWindow inherits Window {
                             // locking the vault -> unlock screen, like the web's logout).
                             IconButton {
                                 size: 40px; // web .iconbtn: 40px circle
-                                clicked => { root.lock-now(); }
+                                clicked => {
+                                    if root.app-lock-enabled { root.app-lock-now(); } else { root.lock-now(); }
+                                }
                                 WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             // webapp parity: topbar right holds only the New note (+) action;
@@ -1717,6 +1732,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         md-cards <=> root.md-cards;
                         show-dates <=> root.show-dates;
                         clamp <=> root.card-clamp;
+                        app-lock-enabled: root.app-lock-enabled;
                         vault-enabled: root.vault-enabled;
                         security-mode <=> root.settings-security-mode;
                         password-strength <=> root.settings-password-strength;
@@ -1746,6 +1762,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         change-password(cur, newpass) => { root.change-password(cur, newpass); }
                         reset-password(newpass, confirm, ack) => { root.reset-password(newpass, confirm, ack); }
                         lock-now => { root.lock-now(); }
+                        app-lock-set(pass, confirm) => { root.app-lock-set(pass, confirm); }
+                        app-lock-clear(current) => { root.app-lock-clear(current); }
                     }
 
                 if root.show-markdown-guide:
@@ -1904,4 +1922,16 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                     }
             }
     }
+
+        // ============ LOGIN GATE (web #login) ============
+        // Only while an app lock is configured and not yet entered this run;
+        // with no app lock the desktop app behaves as before.
+        if root.app-locked && root.vault-unlocked:
+            LoginOverlay {
+                username <=> root.app-login-user;
+                password <=> root.app-login-pass;
+                error: root.app-login-error;
+                sign-in => { root.app-sign-in(); }
+                forgot => { root.app-forgot-password(); }
+            }
 }

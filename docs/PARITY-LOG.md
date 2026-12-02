@@ -136,6 +136,58 @@ Native `unlock.slint` matches card geometry/inputs/submit/error reservation; it 
 (password only) and shows no username field, and the web app's logout→login loop has no native
 counterpart (there is no session).
 
+## v1.1.36 — native app-lock login gate (web `#login` loop, 3× reproduced)
+
+The gap above ("no native counterpart") is closed: `apps/notes` now has a startup login gate that
+reproduces the web's `#login` card and the `#logoutBtn` → `#login` loop. The app lock reuses the
+vault KDF (PBKDF2-SHA256 600k over a 16-byte salt, AES-256-GCM verifier of a fixed marker; only
+the 32-hex salt and `v1.<iv>.<ct>` ciphertext land in `config.json`, never the password).
+
+Elements (measured on the deployed `#login`, CDP `getComputedStyle`/`getBoundingClientRect`):
+
+| element | web | native |
+|---|---|---|
+| card | 380×410 @ (425,141), `#1b1c1d` + 1px `#3c3d40`, r16, `0 30px 80px #00000080`, pad 36/34 | 380×410 @ (425,141) — measured 472×507 vs 471×508 physical (w +1, h −1, x −1, y 0) |
+| logo | inline svg 52×52, accent stroke 2, margin-bottom 14 + ~5px line leading | `IconGhost` (byte-identical paths) + 5px leading spacer |
+| h1 | 24px/600/−0.3px, 33px line box | height 33px, ink within 1px |
+| p | 13px dim, 18px line box, margins 6/24 | height 18px, ink within 1–2px |
+| inputs | 44px `#232425`, r12, `0 14px`, 14.5px, mb 12, focus → accent (.15s) | identical; ink within 1–2px |
+| submit | 44px accent, `#0b326e` ink, 700, brightness(1.08) .15s | identical |
+| `.login-err` | 12.5px `#f2b8b5`, min-height 18, mt 10, centred | identical, ink `y 625..635` (web `625..633`) |
+
+Differences found and fixed during the loop:
+
+1. **Password dot pitch** — Chrome draws tight circles 5.46px apart; Slint's built-in mask glyph
+   advances 0.907em (13.16px at 14.5px font). Fixed by setting the password field's `font-size:
+   5.6px` (measured: native ink `x 594..651` vs web `594..652`, 9 dots each). No show/hide toggle
+   exists on the web card, so the native one was removed.
+2. **Vertical stack** — the native card was 14 CSS px short (h1/p line boxes and the inline svg's
+   leading were missing); fixed with a 5px leading spacer and 33px/18px line-box heights.
+3. The card is now 410 CSS px tall like the web (was 396).
+
+Loop (fresh Xvfb + fresh data dir per round, `YELLOD_NOTES_DATA_DIR` isolated):
+
+| step | web | native (3× identical) |
+|---|---|---|
+| 1. gate at startup | `#login` visible, `380x410@425,141` | `6ee0fa65…` (gate OCR: Notes / Sign in… / admin / Password) |
+| 2. wrong password | `.login-err` = "Invalid credentials" | `829fbb19…`, danger text `y 625..635`, 204 px |
+| 3. correct password | `#login` → `display: none`, app opens | `3cbbf54e…` (= the byte-identical verified board) |
+| 4. lock button → login | `#logoutBtn` → `showLogin()` | `6ee0fa65…` — byte-identical to step 1 |
+
+Web side captured 3× at `deviceScaleFactor: 1.25` / 1229×692 CSS (the native renders its logical
+layout at scale 1.25 on this VM), fresh Chrome profile per round; the three web rounds are
+byte-identical per state (`e679f163…` gate, `decf3be4…` error, `b1c09a4a…` app).
+
+Full-frame pixel diff (best-aligned): mean 1.21, 0.84% px > 12 (was 2.13/1.37% before the stack
+fix; the card-only diff fell from 11.85 → 2.52).
+
+Verifier: `[applock]` startup/sign-in lines (env `YELLOD_NOTES_DEBUG`) prove each submit really
+fired — `ok=false` for the wrong password, `ok=true` for the right one; the retry loop re-fires
+until the log count increases, so a pass is never a silent no-op.
+
+Known residual: the native dots are marginally fatter (5–7 vs 4–5 physical px) — a sub-pixel
+difference in the mask glyph's ink ratio; pitch and extent match.
+
 ---
 
 ## Live-DB incident (2026-12-01, needs recovery decision)

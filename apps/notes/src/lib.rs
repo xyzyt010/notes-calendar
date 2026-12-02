@@ -18,6 +18,9 @@ use ycore::crypto::{self, VaultConfig, VaultKey};
 use ycore::model::{NoteImage, NoteImageMeta, NoteSummary, NotesSort};
 use ycore::storage::{notes as notes_store, open_notes_db};
 
+/// Marker encrypted into the app-lock verifier (never stored verbatim).
+const APP_LOCK_MARKER: &str = "yellod-app-lock";
+
 /// Canonical note-card background colors (Keep-style dark palette, matches web).
 /// Index in this array == (note color index - 1). Stored on the Note.color field.
 const NOTE_COLOR_HEX: [&str; 11] = [
@@ -50,6 +53,10 @@ fn color_hex(idx: i32) -> Option<String> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Prefs {
+    // App lock (web login parity): PBKDF2 salt + AES-GCM verifier, stored in
+    // config.json next to the vault config. Empty salt = no app lock.
+    app_lock_salt: String,
+    app_lock_verifier: String,
     layout: String,          // keep | notion | obsidian | neo | graph
     density: String,         // compact | cozy | roomy
     mobile_two: bool,
@@ -63,6 +70,8 @@ struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            app_lock_salt: String::new(),
+            app_lock_verifier: String::new(),
             layout: "keep".into(),
             density: "cozy".into(),
             mobile_two: true,
@@ -1699,6 +1708,42 @@ fn create_note_from_composer(state: &mut AppState, ui: &MainWindow) -> Option<Uu
     Some(id)
 }
 
+// ---------- app lock (web login gate) ----------
+// Same KDF as the vault: PBKDF2-SHA256(600k) over a random salt, and the
+// verifier is an AES-GCM ciphertext of a fixed marker. Only the salt and the
+// ciphertext land in config.json, never the password.
+fn new_app_lock(password: &str) -> (String, String) {
+    let salt = uuid::Uuid::new_v4();
+    let salt_bytes = *salt.as_bytes();
+    let key = crypto::derive_key(password, &salt_bytes);
+    let verifier = crypto::encrypt_text(&key, APP_LOCK_MARKER).unwrap_or_default();
+    (salt.to_string().replace('-', ""), verifier)
+}
+
+fn app_lock_ok(password: &str, salt_hex: &str, verifier: &str) -> bool {
+    if salt_hex.is_empty() || verifier.is_empty() || salt_hex.len() != 32 {
+        return false;
+    }
+    let mut salt = [0u8; 16];
+    for (i, chunk) in salt_hex.as_bytes().chunks(2).enumerate() {
+        let hex = |b: u8| -> Option<u8> {
+            match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            }
+        };
+        let (hi, lo) = (hex(chunk[0]), hex(chunk[1]));
+        match (hi, lo) {
+            (Some(h), Some(l)) => salt[i] = h * 16 + l,
+            _ => return false,
+        }
+    }
+    let key = crypto::derive_key(password, &salt);
+    matches!(crypto::decrypt_text(&key, verifier), Ok(p) if p == APP_LOCK_MARKER)
+}
+
 fn lock_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     // No vault configured => nothing to lock: the app is local-only and
     // already "signed in" (refresh_list derives vault_locked from
@@ -2254,13 +2299,19 @@ pub fn run_ui() -> anyhow::Result<()> {
     ui.set_md_cards(state.prefs.md_cards);
     ui.set_show_dates(state.prefs.show_dates);
     ui.set_card_clamp(state.prefs.clamp);
+    if std::env::var_os("YELLOD_NOTES_DEBUG").is_some() {
+        eprintln!("[applock] startup salt_len={} verifier_len={}", state.prefs.app_lock_salt.len(), state.prefs.app_lock_verifier.len());
+    }
+    ui.set_app_lock_enabled(!state.prefs.app_lock_salt.is_empty());
+    ui.set_app_locked(!state.prefs.app_lock_salt.is_empty());
     ui.set_vault_enabled(state.vault_cfg.enabled);
     ui.set_vault_unlocked(!state.vault_cfg.enabled);
     ui.set_vault_mode(if state.vault_cfg.enabled { 1 } else { 0 });
 
     // Seed happens after vault state is known (before unlock for plaintext vaults).
     let state = Rc::new(RefCell::new(state));
-    if !state.borrow().vault_cfg.enabled {
+    let gated = !state.borrow().prefs.app_lock_salt.is_empty();
+    if !gated && !state.borrow().vault_cfg.enabled {
         let _ = unlock_and_seed(&mut state.borrow_mut());
     }
 
@@ -2998,6 +3049,130 @@ pub fn run_ui() -> anyhow::Result<()> {
     {
         let ui2 = ui.clone_strong();
         let st = state.clone();
+        // ---------- app lock (web login gate) ----------
+        {
+            let ui2 = ui.clone_strong();
+            let st = state.clone();
+            ui.on_app_sign_in(move || {
+                let user = ui2.get_app_login_user().trim().to_string();
+                let pass = ui2.get_app_login_pass().to_string();
+                if ui2.get_app_login_error() != "" {
+                    ui2.set_app_login_error(SharedString::new());
+                }
+                let s = st.borrow();
+                let ok = user.eq_ignore_ascii_case("admin")
+                    && app_lock_ok(&pass, &s.prefs.app_lock_salt, &s.prefs.app_lock_verifier);
+                if std::env::var_os("YELLOD_NOTES_DEBUG").is_some() {
+                    eprintln!("[applock] sign-in user={} pass_len={} salt_len={} verifier_len={} ok={}",
+                        user, pass.len(), s.prefs.app_lock_salt.len(), s.prefs.app_lock_verifier.len(), ok);
+                }
+                drop(s);
+                if ok {
+                    ui2.set_app_login_error(SharedString::new());
+                    ui2.set_app_login_pass(SharedString::new());
+                    ui2.set_app_locked(false);
+                    let mut s = st.borrow_mut();
+                    if !s.vault_cfg.enabled {
+                        let _ = unlock_and_seed(&mut s);
+                    }
+                    drop(s);
+                    refresh_list(&st, &ui2);
+                    if st.borrow().prefs.layout == "obsidian" {
+                        refresh_vault(&st, &ui2);
+                    }
+                    if st.borrow().prefs.layout == "graph" {
+                        refresh_graph(&st, &ui2);
+                    }
+                    if std::env::var("YELLOD_NOTES_OPEN_LAST").map(|v| v != "0").unwrap_or(true) {
+                        let s2 = st.borrow();
+                        if !s2.vault_cfg.enabled {
+                            if let Ok(first) = notes_store::list_notes_with_key(
+                                &s2.db,
+                                &notes_store::ListFilter::default(),
+                                s2.vault_key.as_ref(),
+                            ) {
+                                if let Some(first) = first.first() {
+                                    let id = first.id;
+                                    drop(s2);
+                                    select_note(&st, &ui2, id);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ui2.set_app_login_error(shared("Invalid credentials".to_string()));
+                }
+            });
+        }
+        {
+            let ui2 = ui.clone_strong();
+            ui.on_app_forgot_password(move || {
+                ui2.set_app_login_error(shared(
+                    "There is no recovery for the app lock. Reset it from an unlocked settings session, or start with a fresh data directory.".to_string(),
+                ));
+            });
+        }
+        {
+            let ui2 = ui.clone_strong();
+            let st = state.clone();
+            ui.on_app_lock_set(move |password: SharedString, confirm: SharedString| {
+                let pw = password.to_string();
+                if pw.len() < 4 {
+                    ui2.set_settings_security_error(shared("Use at least 4 characters".to_string()));
+                    return;
+                }
+                if confirm.as_str() != pw {
+                    ui2.set_settings_security_error(shared("Passwords do not match".to_string()));
+                    return;
+                }
+                let (salt, verifier) = new_app_lock(&pw);
+                st.borrow_mut().prefs.app_lock_salt = salt;
+                st.borrow_mut().prefs.app_lock_verifier = verifier;
+                save_config(&st.borrow());
+                ui2.set_app_lock_enabled(true);
+                ui2.set_settings_security_error(SharedString::new());
+                toast(&ui2, "App lock on - sign-in required at startup");
+            });
+        }
+        {
+            let ui2 = ui.clone_strong();
+            let st = state.clone();
+            ui.on_app_lock_clear(move |current: SharedString| {
+                let s = st.borrow();
+                let ok = app_lock_ok(
+                    current.as_ref(),
+                    &s.prefs.app_lock_salt,
+                    &s.prefs.app_lock_verifier,
+                );
+                drop(s);
+                if !ok {
+                    ui2.set_settings_security_error(shared("Current password is incorrect".to_string()));
+                    return;
+                }
+                st.borrow_mut().prefs.app_lock_salt = String::new();
+                st.borrow_mut().prefs.app_lock_verifier = String::new();
+                save_config(&st.borrow());
+                ui2.set_app_lock_enabled(false);
+                ui2.set_settings_security_error(SharedString::new());
+                toast(&ui2, "App lock off");
+            });
+        }
+        {
+            let ui2 = ui.clone_strong();
+            let st = state.clone();
+            ui.on_app_lock_now(move || {
+                // web logoutBtn: POST /api/auth/logout then showLogin().
+                flush_note(&st, &ui2);
+                ui2.set_app_login_pass(SharedString::new());
+                ui2.set_app_login_error(SharedString::new());
+                if !ui2.get_app_lock_enabled() {
+                    toast(&ui2, "Set an app lock in Settings to require sign-in");
+                    return;
+                }
+                ui2.set_app_locked(true);
+            });
+        }
+
         ui.on_vault_unlock(move || {
             let password: String = ui2.get_vault_password().into();
             let result = {

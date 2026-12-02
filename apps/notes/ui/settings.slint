@@ -85,6 +85,9 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> show-dates: true;
     in-out property <int> clamp: 0;
     in-out property <bool> vault-enabled: false;
+    in-out property <bool> app-lock-enabled: false;   // web login gate parity
+    in-out property <string> app-lock-password: "";
+    in-out property <string> app-lock-confirm: "";
     in-out property <int> security-mode: 0; // 0 overview · 1 enable · 2 change · 3 reset
     in-out property <string> security-error: "";
     in-out property <string> new-password: "";
@@ -114,6 +117,8 @@ export component SettingsView inherits Rectangle {
     callback change-password(string, string);
     callback reset-password(string, string, bool);
     callback lock-now();
+callback app-lock-set(string, string);
+callback app-lock-clear(string);
 
     width: 100%;
     height: 100%;
@@ -338,6 +343,135 @@ export component SettingsView inherits Rectangle {
                         TextButton { label: "Reset password"; danger: true; clicked => { root.security-mode = 3; root.security-error = ""; } }
                         TextButton { label: "Lock now"; clicked => { root.lock-now(); } }
                     }
+                // ===== App lock (web login gate) =====
+                if root.security-mode == 0:
+                    Rectangle {
+                        border-radius: Theme.r-md;
+                        background: root.app-lock-enabled ? Theme.accent-soft : Theme.surface-2;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 44px;
+                                    height: 44px;
+                                    border-radius: Theme.r-md;
+                                    background: root.app-lock-enabled ? Theme.accent : Theme.surface-3;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            if root.app-lock-enabled:
+                                                IconUnlock { stroke-color: Theme.on-accent; preferred-width: 21px; preferred-height: 21px; }
+                                            if !root.app-lock-enabled:
+                                                IconLock { stroke-color: Theme.text-dim; preferred-width: 21px; preferred-height: 21px; }
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    Text { text: root.app-lock-enabled ? "Sign-in required at startup" : "App lock is off"; font-size: 13px; font-weight: 650; color: Theme.text; }
+                                    Text { text: root.app-lock-enabled ? "The app opens on a sign-in screen, like the web app." : "Require a password when the app starts (parity with the web login screen)."; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }
+                                }
+                            }
+                            if !root.app-lock-enabled:
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    Rectangle {
+                                        height: 40px;
+                                        border-radius: Theme.r-md;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: appNew.has-focus ? Theme.accent : Theme.border;
+                                        animate border-color { duration: 150ms; }
+                                        appNew := TextInput {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            height: 100%;
+                                            font-size: 13px;
+                                            color: Theme.text;
+                                            vertical-alignment: center;
+                                            input-type: InputType.password;
+                                            text <=> root.app-lock-password;
+                                        }
+                                        if root.app-lock-password == "":
+                                            Text {
+                                                x: 12px;
+                                                width: parent.width - 24px;
+                                                height: 100%;
+                                                text: "New password (min 4 characters)";
+                                                font-size: 13px;
+                                                color: Theme.text-faint;
+                                                vertical-alignment: center;
+                                            }
+                                    }
+                                    Rectangle {
+                                        height: 40px;
+                                        border-radius: Theme.r-md;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: appConfirm.has-focus ? Theme.accent : Theme.border;
+                                        animate border-color { duration: 150ms; }
+                                        appConfirm := TextInput {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            height: 100%;
+                                            font-size: 13px;
+                                            color: Theme.text;
+                                            vertical-alignment: center;
+                                            input-type: InputType.password;
+                                            text <=> root.app-lock-confirm;
+                                        }
+                                        if root.app-lock-confirm == "":
+                                            Text {
+                                                x: 12px;
+                                                width: parent.width - 24px;
+                                                height: 100%;
+                                                text: "Confirm password";
+                                                font-size: 13px;
+                                                color: Theme.text-faint;
+                                                vertical-alignment: center;
+                                            }
+                                    }
+                                    TextButton { label: "Turn on sign-in"; accent: true; clicked => { root.app-lock-set(root.app-lock-password, root.app-lock-confirm); } }
+                                }
+                            if root.app-lock-enabled:
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        height: 40px;
+                                        border-radius: Theme.r-md;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: appCurrent.has-focus ? Theme.accent : Theme.border;
+                                        animate border-color { duration: 150ms; }
+                                        horizontal-stretch: 1;
+                                        appCurrent := TextInput {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            height: 100%;
+                                            font-size: 13px;
+                                            color: Theme.text;
+                                            vertical-alignment: center;
+                                            input-type: InputType.password;
+                                            text <=> root.app-lock-password;
+                                        }
+                                        if root.app-lock-password == "":
+                                            Text {
+                                                x: 12px;
+                                                width: parent.width - 24px;
+                                                height: 100%;
+                                                text: "Current password";
+                                                font-size: 13px;
+                                                color: Theme.text-faint;
+                                                vertical-alignment: center;
+                                            }
+                                    }
+                                    TextButton { label: "Turn off"; danger: true; clicked => { root.app-lock-clear(root.app-lock-password); root.app-lock-password = ""; } }
+                                }
+                        }
+                    }
+
                 if root.security-mode == 1:
                     Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Set an encryption password. Every note is re-encrypted to this device's key."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; }
                         // Web strength meter (keep-app.js): 4 segments by length.

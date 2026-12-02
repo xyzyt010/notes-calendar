@@ -1,0 +1,101 @@
+#!/bin/bash
+# login3x.sh <round> <password> — deterministic native login/unlock verification loop.
+# Fresh Xvfb + fresh data dir per round; each submit is verified against the app's
+# own [applock] log line, so a "pass" means the gate really fired.
+set -u
+N="${1:-1}"
+PW="${2:-parity-pass}"
+D=$((520 + N))
+S=/tmp/keep-shot/login3x-r${N}
+DATA=/tmp/login3x-r${N}
+LOG=/tmp/login3x-r${N}.log
+rm -rf "$S" "$DATA"; mkdir -p "$S" "$DATA"
+XVFB=""; APP=""
+cleanup() { [ -n "$APP" ] && kill "$APP" 2>/dev/null; [ -n "$XVFB" ] && kill "$XVFB" 2>/dev/null; true; }
+trap cleanup EXIT
+rm -f /tmp/.X${D}-lock /tmp/.X11-unix/X${D} 2>/dev/null || true
+Xvfb :${D} -screen 0 1536x864x24 -ac -dpi 96 >/tmp/xvfb-${D}.log 2>&1 & XVFB=$!
+sleep 3
+export DISPLAY=:${D}
+cd /tmp/notes-build
+
+launch() {
+  # wait until the previous instance's window is really gone (no stale WID)
+  for i in $(seq 1 30); do
+    c=$(xdotool search --name Notes 2>/dev/null | wc -l)
+    [ "$c" = "0" ] && break
+    sleep 0.5
+  done
+  nohup env DISPLAY=:${D} WINIT_X11_SCALE_FACTOR=1 YELLOD_NOTES_DEBUG=1 YELLOD_NOTES_DATA_DIR=$DATA YELLOD_NOTES_OPEN_LAST=0 ./target/debug/notes >>$LOG 2>&1 &
+  APP=$!
+  WID=""
+  for i in $(seq 1 20); do sleep 1
+    WID=$(xdotool search --onlyvisible --name Notes 2>/dev/null | tail -1); [ -n "$WID" ] && break
+  done
+  if [ -z "$WID" ]; then echo "NO WINDOW"; return 1; fi
+  sleep 3
+  xdotool windowsize --sync "$WID" 1536 864
+  sleep 2
+  xdotool windowactivate --sync "$WID" 2>/dev/null || xdotool windowfocus --sync "$WID"
+  sleep 1
+  echo "$WID"
+}
+
+type_pw() {
+  local pw="$1"
+  xdotool mousemove --sync 767 503; sleep 0.4
+  xdotool click 1; sleep 0.6
+  for b in $(seq 1 20); do xdotool key BackSpace; done
+  sleep 0.2
+  xdotool type --delay 20 "$pw"; sleep 0.5
+  xdotool key Return; sleep 1.6
+}
+
+signins() { grep -ac "sign-in user" $LOG 2>/dev/null; }
+
+launch >/dev/null
+kill "$APP" 2>/dev/null; APP=""; sleep 2
+python3 /tmp/parity_seed_native.py "$DATA/notes.db" | tail -1
+python3 /tmp/mkverifier.py "$PW" > /tmp/verif.txt
+python3 /tmp/login_cfg.py "$DATA" "$(cat /tmp/verif.txt)" | tail -1
+
+# ---------- fresh launch 1: the gate, then a wrong password ----------
+WID=$(launch)
+echo "=== 1) login gate at startup (web #login)"
+scrot "$S/10-login.png"
+bash /tmp/vm_ocr_one.sh "$S/10-login.png" | head -6
+
+echo "=== 2) wrong password -> Invalid credentials (web .login-err)"
+before=$(signins)
+for a in 1 2 3; do
+  type_pw "wrong-one"
+  after=$(signins)
+  if [ "$after" -gt "$before" ]; then echo "  submit fired (attempt $a)"; break; fi
+  echo "  retry $a"; before=$after
+done
+scrot "$S/11-login-error.png"
+python3 /tmp/danger_full.py "$S/11-login-error.png"
+kill "$APP" 2>/dev/null; APP=""; sleep 3
+
+# ---------- fresh launch 2: the right password unlocks, lock returns to login ----------
+WID=$(launch)
+echo "=== 3) correct password -> app opens"
+before=$(signins)
+for a in 1 2 3; do
+  type_pw "$PW"
+  after=$(signins)
+  if [ "$after" -gt "$before" ]; then echo "  submit fired (attempt $a)"; break; fi
+  echo "  retry $a"; before=$after
+done
+sleep 1.2
+scrot "$S/20-app.png"
+bash /tmp/vm_ocr_one.sh "$S/20-app.png" | head -8
+
+echo "=== 4) lock button -> back to the login gate (web #logoutBtn)"
+xdotool mousemove --sync 1496 36; sleep 0.4; xdotool click 1; sleep 1.8
+scrot "$S/30-login-again.png"
+bash /tmp/vm_ocr_one.sh "$S/30-login-again.png" | head -6
+
+md5sum "$S"/*.png
+grep -a applock $LOG | tail -6
+echo "LOGIN3X_R${N}_DONE"
