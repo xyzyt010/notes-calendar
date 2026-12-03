@@ -375,6 +375,97 @@ glyph-metric differences between the two renderers, not layout.
 
 Gates: cargo test -p notes (4 passed), cargo clippy -p notes --all-targets (clean apart from
 pre-existing ycore doc warnings), release notes.exe 15.02 MB (limit 20 MB).
+### 10. Independent verification round H, and the five faults it exposed (v1.1.45)
+
+A second independent verifier (`verH`) re-derived the numbers with its own
+comparer (which agrees with `tools/gcmp.py` on every pair tested), its own
+fresh web captures, its own DOM geometry probe, and two more full rounds
+(104/105) plus a hover/focus round (106). It **reproduced all 13 round-103
+numbers exactly, twice, with byte-identical native captures** - and then showed
+that five of them were measured against the wrong thing.
+
+**1. The login gate's web reference had no focus ring.** `#username` carries
+`autofocus`, so the real gate paints the accent border on the username field
+from the first frame. Headless Chrome leaves the page unfocused, so `:focus`
+never matched and every web login capture until now showed a ring-free gate -
+and the native mounted with nothing focused, so the very first screen the user
+sees was missing the ring the web always shows. The native now runs
+`init => { userInput.focus(); }` and the web side is captured with
+`Emulation.setFocusEmulationEnabled` (`tools/weblogincap.py`). The honest number
+is 0.994/0.867 against the old 0.866: it went *up* because the native now
+paints the ring the real app paints, where before it was matching a web frame
+that does not exist.
+
+**2. The card-date labels had drifted apart.** The deployed notes are frozen at
+their creation instant (2026-12-02T07:39:25Z); the native fixture re-stamped
+its copies to *today* 13:09, so once the web crossed midnight it said
+"Yesterday" while the native said "Today, 13:09" - a 16 CSS px wider label on
+every card of every view. The fixture now stores the deployed rows' own
+timestamps (read from inside the page's session), so the two stay in step
+rather than diverging a day at a time. And `rel_time()` itself was wrong twice
+over: it emitted "Yesterday, 13:09" where the web's `relTime()` returns the bare
+"Yesterday" (yesterday carries no time), and "Dec 03, 2026" where en-GB's
+`{month:'short', day:'numeric', year:'numeric'}` gives "3 Dec 2026".
+
+**3. The card preview printed three lines where the web prints four.** Chrome's
+legacy `-webkit-line-clamp` appends an ellipsis to the last visible line; the
+native used `overflow: clip` and so printed the whole of line 4 ("...link
+notes") where the web printed "link note...". Worse, the clamp box was
+`69.56px` tall for a face whose line-height is `1.45 x 12 = 17.4px` - four
+lines need 69.6 - so the fourth line fell outside and Slint elided on the
+THIRD. Two changes: `overflow: elide` (the web does elide) and the box to
+`69.7px`. The native now prints four lines, the fourth ending in the ellipsis,
+with each line's x extent within 1-2 px of the web's. This was also the root
+cause behind the "card preview is 4.8 CSS px narrower" and "link note... vs link
+notes" reports from two verifiers ago - and the reason the editor's list pane
+scored 2.911/5.132, the worst region in the app.
+
+**4. The card-hover number was a resting-board number.** `web-view-pinned`'s
+"hover" reference has the Favorites sidebar row hovered, not a card (the diff
+is `.side-row[2]`, cols 15..312 x rows 228..274); against that same reference
+the *resting board* scores 1.945/3.979, so 1.956 was never a hover measurement
+at all. The real card hover, against a capture with the card actually hovered,
+is **1.768/2.981**.
+
+**5. The editor's web reference was stale.** `vfy-webeditor-r1` was captured
+before the notes aged, so it showed "Today, 13:09". Re-captured fresh
+(`tools/webcap_editor2.py`, which clicks `.card[0]` exactly as the native's
+`vfy_editorshot.sh` clicks its first card): the editor frame is 2.197/3.655
+either way, so the date was not the cost - the card preview's missing fourth
+line was, and that is now fixed.
+
+**Rounds 114/115/116, canonical comparer, byte-identical across all three:**
+
+| surface | mean | %px>12 |
+|---|---|---|
+| login gate / lock re-gate | 0.994 / 0.998 | 0.867 / 0.868 |
+| wrong password | 1.037 | 0.904 |
+| board (all notes) | 1.759 | 2.930 |
+| pinned / favorites / archive / trash | 1.214 / 0.936 / 0.929 / 0.932 | 2.08 / 1.78 / 1.77 / 1.76 |
+| card hover (a real one) | 1.768 | 2.981 |
+| sidebar toggled | 1.311 (dx=-1 dy=1) | 3.016 |
+| compact 900px | 0.732 | 1.122 |
+| editor full frame | 2.197 | 3.655 |
+| hamburger / sidebar row / + hover, search focus | 1.772 / 1.768 / 1.771 / 1.831 | see round 64/106 |
+
+Two numbers the verifier flagged as *worse* than the log claimed are now known:
+the low-twenties list-pane figure was the card preview fault, and the hover
+numbers quoted in v1.1.44's table mixed pre-Fix-3 and post-Fix-3 builds - the
+table above is from one build. The login error's danger glyph is 212 px, not
+the 204 an earlier section recorded.
+
+Still open, all renderer-level: Chrome's subpixel RGB antialiasing carries more
+ink than Slint's grayscale AA; a 1 CSS px border snaps to one device pixel
+where Chrome spreads it over two; the topbar's smaller controls sit 1-2 device
+px off the web's for the same flooring reason the pill did; and the native's `+`
+hover peaks at ~12/255 where the web's brightness(1.08) reaches ~50, so the
+state is real but sub-threshold.
+
+Gates for v1.1.45: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+The live `:8760` service was only read (the login POST the capture harness
+requires); no capture or comparison wrote to it.
 ### 9. Independent 3x verification round G, and the four fixes it forced (v1.1.44)
 
 A fresh full-frame loop (`tools/verG_loop.sh`, three rounds 101/102/103 over a

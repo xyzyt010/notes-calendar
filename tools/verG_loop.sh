@@ -14,8 +14,18 @@
 # The web references are captured from the deployed app and are stable (its
 # CSS/JS do not change), so one fixed set is used for every round; the native
 # side is re-launched fresh each round on a fresh Xvfb + fresh data dir.
+#
+# References (all captured with Emulation.setFocusEmulationEnabled, because
+# headless Chrome otherwise leaves the page unfocused and no :focus rule ever
+# paints - the login card's username ring and the search pill's focus ring are
+# invisible in screenshots taken without it):
+#   webcap-r200        - the board and the five views
+#   webloginfocus      - the login gate (username autofocus) and wrong password
+#   webhover-r$HOVER   - each control really hovered, in CSS px
+#   vfy-webeditor-r1   - the editor with a note open
 set -u
 R="${1:-1}"
+HOVER="${2:-64}"
 OUT=/home/hs01/verG
 REP=$OUT/round-g$R.txt
 mkdir -p "$OUT"
@@ -42,14 +52,14 @@ cmp() {
 }
 
 L=/tmp/keep-shot/login3x-r$R
-W=/tmp/keep-shot/weblogin3x/deployed-r1
-cmp "login-gate      " "$L/10-login.png"       "$W/10-login.png"
-cmp "login-error     " "$L/11-login-error.png" "$W/11-login-error.png"
-cmp "unlock-board    " "$L/20-app.png"         "$W/20-app.png"
-cmp "lock-re-gate    " "$L/30-login-again.png" "$W/10-login.png"
+G=/tmp/keep-shot/webloginfocus
+cmp "login-gate      " "$L/10-login.png"       "$G/web-login-gate.png"
+cmp "wrong-password  " "$L/11-login-error.png" "$G/web-login-wrong.png"
+cmp "unlock-board    " "$L/20-app.png"         /tmp/keep-shot/webcap-r200/web-view-all.png
+cmp "lock-re-gate    " "$L/30-login-again.png" "$G/web-login-gate.png"
 
 V=/tmp/keep-shot/views-r$R
-C=/tmp/keep-shot/webcap-r1
+C=/tmp/keep-shot/webcap-r200
 cmp "view all-notes  " "$V/00-notes.png"     "$C/web-view-all.png"
 cmp "view pinned     " "$V/01-pinned.png"    "$C/web-view-pinned.png"
 cmp "view favorites  " "$V/02-favorites.png" "$C/web-view-favorites.png"
@@ -57,10 +67,10 @@ cmp "view archive    " "$V/03-archive.png"   "$C/web-view-archive.png"
 cmp "view trash      " "$V/04-trash.png"     "$C/web-view-trash.png"
 
 S=/tmp/keep-shot/states2-r$R
-H=/home/hs01/verC/shots
-cmp "card-hover      " "$S/20-card-hover.png" "$H/web-hover-pinned.png"
-cmp "sidebar-toggled " "$S/40-toggled.png"    "$H/web-toggled.png"
-cmp "compact-900px   " "$S/50-compact.png"    "$H/web-compact.png"
+H=/tmp/keep-shot/webhover-r$HOVER
+cmp "card-hover      " "$S/20-card-hover.png" "$H/web-hover-card.png"
+cmp "sidebar-toggled " "$S/40-toggled.png"    /tmp/keep-shot/webcap-r200/web-toggled.png
+cmp "compact-900px   " "$S/50-compact.png"    /tmp/keep-shot/webcap-r200/web-compact.png
 
 E=/tmp/keep-shot/vfy-editor-r$R
 cmp "editor-open-note" "$E/10-editor.png" /tmp/keep-shot/vfy-webeditor-r1/10-editor.png

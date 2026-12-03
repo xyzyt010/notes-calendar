@@ -23,6 +23,12 @@ export component LoginOverlay inherits Rectangle {
     callback sign-in();
     callback forgot();
 
+    // Web `<input id="username" autofocus>`: the deployed app focuses the
+    // username field the moment the gate mounts, so its 1px border is the
+    // accent colour from the first frame. The native mounted with nothing
+    // focused, so the very first screen the user sees was missing that ring.
+    init => { userInput.focus(); }
+
     width: 100%;
     height: 100%;
     background: Theme.bg;

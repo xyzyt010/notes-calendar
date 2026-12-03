@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use chrono::{DateTime, Local, Utc};
+use chrono::{Datelike, DateTime, Local, Utc};
 use slint::Model;
 use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use uuid::Uuid;
@@ -223,9 +223,16 @@ fn rel_time(dt: DateTime<chrono::Utc>) -> String {
     if local.date_naive() == now.date_naive() {
         format!("Today, {time}")
     } else if local.date_naive() == now.date_naive() - chrono::Duration::days(1) {
-        format!("Yesterday, {time}")
+        // Web relTime(): `if (sameDay(d, y)) return 'Yesterday';` - yesterday
+        // carries NO time, unlike today. This used to append it, which made
+        // the label 16 CSS px wider than the web's the moment a note aged past
+        // midnight.
+        "Yesterday".to_string()
     } else {
-        local.format("%b %d, %Y").to_string()
+        // Web: toLocaleDateString([], {month:'short', day:'numeric',
+        // year:'numeric'}) in en-GB -> "3 Dec 2026" (day before month, no
+        // leading zero, no comma).
+        format!("{} {} {}", local.date_naive().day(), local.format("%b"), local.year())
     }
 }
 

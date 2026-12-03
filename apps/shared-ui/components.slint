@@ -912,11 +912,15 @@ export component NoteCard inherits Rectangle {
         if Theme.web-exact:
             Text {
                 width: 100%;
-                // Web -webkit-line-clamp: 4 -> 4 x 17.39px, clipped (not
-                // elided), with .card-foot pushed to the card's bottom.
-                height: Theme.web-exact ? 69.56px : 0px;
+                // Web .card-preview { line-height:1.45 } on a 12px face = 17.4px a line,
+                // and -webkit-line-clamp:4 shows exactly four. The box has to
+                // be at least 4 x 17.4 = 69.6: at 69.56 the fourth line fell
+                // outside and Slint elided on the THIRD, so the native printed
+                // three lines and "device. - Ctrl+N new note ..." where the web
+                // printed four and "[[Shopping list]] link note...".
+                height: Theme.web-exact ? 69.7px : 0px;
                 vertical-stretch: root.compact || Theme.web-exact ? 0 : 1;
-                overflow: root.compact ? elide : (Theme.web-exact ? clip : elide);
+                overflow: elide;
                 text: root.note.preview-web == "" ? root.note.title : root.note.preview-web;
                 font-size: root.tok-body;
                 font-weight: 400;
