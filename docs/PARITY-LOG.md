@@ -375,6 +375,116 @@ glyph-metric differences between the two renderers, not layout.
 
 Gates: cargo test -p notes (4 passed), cargo clippy -p notes --all-targets (clean apart from
 pre-existing ycore doc warnings), release notes.exe 15.02 MB (limit 20 MB).
+### 9. Independent 3x verification round G, and the four fixes it forced (v1.1.44)
+
+A fresh full-frame loop (`tools/verG_loop.sh`, three rounds 101/102/103 over a
+fresh Xvfb and a fresh data dir each time, then `tools/hoverparity.sh` 61-64 for
+the pointer and focus states) re-measured every surface against the deployed app
+with a **new comparer** (`tools/gcmp.py`), because the comparers used for all the
+numbers above were wrong.
+
+**The comparer bug.** They skipped every non-zero offset with
+`if ca.size != cb.size: continue`, so "dx=dy=0 in every case" was an artefact of
+the code, not a measurement: the shift search only ever evaluated one of 81
+offsets. `tools/gcmp.py` crops both images to the common size *first* and then
+genuinely searches +/-12 px in both axes. With it, the board is 1.787 (not
+1.720), the editor's full frame 2.215 (the 1.328 was a sub-region), and dy=0 is
+now a measurement. Several surfaces also really do prefer a shift: the sidebar
+toggle -1/+1, the compact state 0/-4, the search focus 0/-1.
+
+Verifier F had already found this bug; this round confirmed it and re-derived
+every number on the corrected comparer.
+
+**Fix 1 - the login glow was a circle, the web's is an ellipse (v1.1.44).**
+`#login` paints `radial-gradient(900px 500px at 50% -10%, #0b326e33 0%,
+transparent 60%)`. Slint's `@radial-gradient` only does circles, so the app drew
+a 500px circle centred on the window's middle - 236 logical px below where the
+web's ellipse sits - brightening the lower half of the screen where the web
+fades. The frame is now pre-rendered in Chrome itself (`tools/webhover.py`'s
+sister generator) and embedded as `assets/login-glow.png` (61 KB): the gradient
+is rendered three times over black, white and the real `--bg`, and
+`alpha = 1 - (overWhite - overBlack)/255` recovers the exact compositing. The
+recovered glow colour is `#0b326e` to the byte, the peak alpha is 39/255, and
+compositing the PNG over `#131314` reproduces Chrome's own pixels to within
+1.24/255 with 0.000% of pixels off by more than 2.
+Login gate 1.046 -> **0.866**, and the previously reported dy=-1 disappeared.
+
+**Fix 2 - the compact breakpoint shrank the topbar, the web's does not
+(v1.1.44).** The top bar was `height: root.compact ? 56px : Theme.topbar-height`,
+but the deployed `.topbar { height:64px; flex:0 0 64px }` has no override in its
+`@media (max-width: 900px)` block - that block only hides `.sidebar` and
+`.list-pane`, flips `.content` to a column, and makes `.search` flex:1. So at
+900px the web's bar is still 64 CSS px while the native's was 56, putting the
+bar's bottom border at CSS 55.2 against the web's 63.2 and pulling every rule
+below it 8 CSS px up. The bar is now `Theme.topbar-height` unconditionally, and
+the top border measures device row 79 on both sides (it was 69). Compact
+1.256 -> **0.732** mean, 1.997 -> 1.122 %px>12 - the closest of any surface.
+
+**Fix 3 - the search pill sat one device px too high (v1.1.44).** Chrome centres
+the 42px pill in the 64px topbar at top = 11 CSS px = 13.75 device px, so its 1px
+focus border rasterises on device row 14. Slint centres the same 11px but floors
+it, so the pill's box started at row 13 and the border painted there. The pill is
+nudged `y: 0.8px`, which puts the ring on rows 14 and 65 - the web's full-coverage
+rows - and shifts the pill's fill and icon with it. Search focus 2.160 ->
+**1.831**, and the resting board 1.785 -> 1.768 (the pill is on every screen).
+
+**Fix 4 - the capture protocols were measuring the wrong things.** Three of the
+hover numbers were meaningless before they were fixable:
+
+* `Input.dispatchMouseEvent`'s x/y are **CSS px**, not device px. The web hover
+  script multiplied them by the 1.25 scale, so every hover point was 25% off:
+  the + and lock captures aimed outside the 1229px viewport entirely and came
+  out byte-identical to the resting board, and the sidebar capture hovered the
+  *wrong row*. Coordinated to CSS px and `Emulation.setFocusEmulationEnabled`
+  (headless Chrome leaves the page unfocused, so `:focus` never matches and the
+  search pill's accent border was invisible), every control now shows its hover.
+* The native's `hovertest2.sh` aimed at (1470,36) for the + button - eleven px
+  right of its circle (device x 1412..1459) - so that capture had no hover in it
+  either; and at device y 360 for the sidebar, which is the Trash row while the
+  web hovers Archive. Both coordinates now come from the measured circles/rows,
+  and the sidebar row hover went 2.129 -> 1.784, i.e. the resting board's own
+  number, which is what a correct hover comparison should score.
+* `states2.sh` left the pointer on the hamburger before the compact capture, so
+  the native's compact frame carried the `.iconbtn:hover` circle while the web's
+  had none. The pointer is now parked away from every control before the shot
+  (compact 0.781 -> 0.732) and the window is restored afterwards.
+
+**Round 103, every surface, canonical comparer, dx=dy=0 unless noted:**
+
+| surface | mean | %px>12 |
+|---|---|---|
+| login gate / lock re-gate | 0.866 | 0.721 |
+| wrong password | 1.025 | 0.833 |
+| board (all notes) | 1.771 | 2.954 |
+| pinned / favorites / archive / trash | 1.219 / 0.936 / 0.929 / 0.932 | 2.09 / 1.78 / 1.77 / 1.76 |
+| card hover | 1.956 | 4.027 |
+| sidebar toggled | 1.318 (dx=-1 dy=1) | 3.034 |
+| compact 900px | 0.732 | 1.122 |
+| editor full frame | 2.199 | 3.657 |
+| hamburger / sidebar / + hover | 1.788 / 1.784 / 1.787 | 3.09 / 3.06 / 3.06 |
+| search focus | 1.831 | 3.079 |
+
+The lock/unlock loop itself was re-run three times: wrong password rejected
+(`ok=false`, `pass_len=9`), correct password accepted (`ok=true`,
+`pass_len=11`), lock button re-gates, and the unlock frames are byte-identical
+across rounds. The sign-in takes a few seconds because it derives the key with
+PBKDF2-SHA256(600k), the same KDF as the vault; the transition is correct once
+it returns (verified by capturing at 0.3s..6s after Return: the gate holds, then
+the board appears - an earlier "the overlay is stuck" reading was a capture taken
+while the KDF was still running).
+
+Still open, all renderer-level: Chrome's subpixel RGB antialiasing carries more
+ink than Slint's grayscale AA on every surface; a 1 CSS px border snaps to one
+device pixel where Chrome spreads it over two (which is why the pill's border
+took a nudge rather than matching exactly); and the remaining 1-2px offsets on
+the smaller topbar controls (hamburger 2px, logo 1px, + and lock 1-2px) are the
+same flooring effect, each worth ~0.01 mean and best fixed per-element if at all.
+
+Gates for v1.1.44: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean except the pre-existing `ycore` doc warnings, release
+notes.exe 15.08 MB (limit 20 MB; the glow PNG costs 61 KB).
+SUITE_DISABLE_NOTES gating untouched. No live service was started or modified,
+and no capture or comparison ever wrote to `:8760`.
 ### 8. Independent verification and the last three fixes (v1.1.41 - v1.1.43)
 
 An independent verifier re-derived the numbers with its own comparer and its own

@@ -575,7 +575,15 @@ export component MainWindow inherits Window {
                     height: 100%;
                     // ===== TOP BAR (webapp parity: hamburger · logo · search · actions) =====
                     Rectangle {
-                        height: root.compact ? 56px : Theme.topbar-height;
+                        // Web .topbar is `height:64px; flex:0 0 64px` and its
+                        // 900px media query overrides nothing about the bar
+                        // itself (only .sidebar/.list-pane visibility, the
+                        // content's direction and the search's flex), so the
+                        // bar stays 64 CSS px at the compact breakpoint too.
+                        // It used to shrink to 56px here, which pushed every
+                        // rule below it 8 CSS px up: the top border measured at
+                        // CSS 55.2 against the web's 63.2.
+                        height: Theme.topbar-height;
                         background: Theme.bg; // web .topbar is transparent (inherits --bg)
                         Rectangle { x: 0px; y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
                         topbarLayout := HorizontalLayout {
@@ -628,6 +636,14 @@ export component MainWindow inherits Window {
                                 height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
+                                    // Web .topbar centres the 42px pill in its
+                                    // 64px bar: top = (64-42)/2 = 11 CSS px =
+                                    // 13.75 device px, so the 1px focus border
+                                    // lands on device row 14. Slint floors the
+                                    // same 11px to row 13 and draws the border
+                                    // there - one device px above the web's. The
+                                    // pill is nudged down to land on row 14.
+                                    y: 0.8px;
                                     compact: root.compact;
                                     // Web #searchInput has a static placeholder in every view.
                                     placeholder: "Search your notes";
