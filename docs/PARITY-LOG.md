@@ -464,6 +464,56 @@ state is real but sub-threshold.
 Gates for v1.1.45: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
 notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
 release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+### 11. The + and hamburger hover fills were the wrong shape and colour (v1.1.46)
+
+Verifier H's last measurable finding: the native's `+` hover peaked at ~12/255
+of colour change where the web's `filter:brightness(1.08)` reached ~50, so the
+state looked like it barely registered. It turned out to be two faults.
+
+**The button was not a circle.** `.iconbtn { border-radius:50% }` is a circle at
+every size; the native used `border-radius: size / 4`, a rounded square. The
+hover fill measured 32 px wide on its topmost row where the web's circle
+measured 11, and the sides bulged where the web's curved. `size / 2` makes it a
+circle, and the fill now measures 8/28/38/44/48/50 across the top where the web
+measures 11/29/37/43/47/49 - the same ramp.
+
+**The glyph did not brighten.** `filter:brightness(1.08)` brightens the whole
+element, so on hover the web's `--on-accent` #0B326E becomes rgb(12,54,119) and
+its #AECBFA face rgb(188,219,255). The native brightened the circle's
+background to #bcdbff but left the `+` glyph at #0B326E, so half the button
+changed and half did not. Both the topbar's `+` and the login card's `Sign in`
+(the web brightens that button too, `.login-card button:hover`) now brighten
+their ink to #0c3677, and both sides measure glyph (11,50,110) -> (12,54,119)
+and fill (174,203,250) -> (188,219,255) - identical.
+
+With those fixed every pointer and focus state scores within 0.004 of the
+resting board, which is what a correctly-captured hover comparison should do:
+
+| state | mean | %px>12 |
+|---|---|---|
+| resting board | 1.759 | 2.930 |
+| card hover | 1.768 | 2.981 |
+| hamburger hover | 1.759 | 2.941 |
+| sidebar row hover | 1.758 | 2.932 |
+| + hover | 1.762 | 2.930 |
+| search focus | 1.831 | 3.079 |
+
+Rounds 117/118 (and 114/115/116 before them) are byte-identical, all dx=dy=0
+apart from the sidebar toggle's -1/+1.
+
+Still open: the topbar's icon buttons sit about 2 device px above the web's
+`.iconbtn` (the pill needed only 1, so the native's row is not centring the
+40px circles and the 42px pill identically). It costs nothing measurable - the
+hover states above are already at the resting board's number - but it is a
+real 1.6 CSS px offset a side-by-side reviewer can see, and it is the same
+Slint-floors-the-centring effect the pill had. Alongside it, Chrome's subpixel
+RGB antialiasing carries more ink than Slint's grayscale AA, and a 1 CSS px
+border snaps to one device pixel where Chrome spreads it over two.
+
+Gates for v1.1.46: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+The live `:8760` service was only read.
 The live `:8760` service was only read (the login POST the capture harness
 requires); no capture or comparison wrote to it.
 ### 9. Independent 3x verification round G, and the four fixes it forced (v1.1.44)

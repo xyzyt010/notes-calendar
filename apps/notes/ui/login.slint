@@ -203,7 +203,9 @@ export component LoginOverlay inherits Rectangle {
                             text: "Sign in";
                             font-size: 14.5px;
                             font-weight: 700;
-                            color: Theme.on-accent;
+                            // Web .login-card button:hover filter:brightness(1.08)
+                            // brightens the ink too: --on-accent #0B326E -> rgb(12,54,119).
+                            color: root.sign-hover ? #0c3677 : Theme.on-accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }

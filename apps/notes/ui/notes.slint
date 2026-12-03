@@ -679,7 +679,13 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         HorizontalLayout {
                                             alignment: center;
-                                            WebIconPlus { stroke-color: Theme.on-accent; preferred-width: 22px; preferred-height: 22px; }
+                                            WebIconPlus {
+                                                // Web .newbtn:hover filter:brightness(1.08) brightens
+                                                // the whole element, glyph included: --on-accent
+                                                // #0B326E becomes rgb(12,54,119), where the body alone
+                                                // sat at #bcdbff.
+                                                stroke-color: newTa.has-hover ? #0c3677 : Theme.on-accent;
+                                                preferred-width: 22px; preferred-height: 22px; }
                                         }
                                     }
                                 }
