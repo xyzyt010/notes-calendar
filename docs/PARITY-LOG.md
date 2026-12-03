@@ -560,6 +560,78 @@ toggle's dx=-1.
 Gates for v1.1.47: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
 notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
 release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+### 13. Final state: every surface, and the animation audit
+
+The complete measured picture after v1.1.39-v1.1.47, all from rounds
+119/120/121 plus the hover round 143 - byte-identical across rounds, canonical
+comparer with a real +/-12 shift search, dx=dy=0 unless noted.
+
+| surface | mean | %px>12 |
+|---|---|---|
+| login gate | 0.994 | 0.867 |
+| wrong password | 1.037 | 0.904 |
+| lock re-gate | 0.998 | 0.868 |
+| board (all notes) | 1.701 | 2.894 |
+| pinned | 1.156 | 2.047 |
+| favorites | 0.878 | 1.740 |
+| archive | 0.871 | 1.734 |
+| trash | 0.873 | 1.723 |
+| card hover | 1.709 | 2.945 |
+| hamburger hover | 1.701 | 2.894 |
+| sidebar row hover | 1.700 | 2.896 |
+| + hover | 1.701 | 2.894 |
+| search focus | 1.763 | 3.024 |
+| sidebar toggled | 1.254 (dx=-1) | 2.552 |
+| compact 900px | 0.612 | 1.041 |
+| editor full frame | 2.139 | 3.619 |
+
+Every pointer and focus state now scores within 0.06 of the resting board,
+which is the signature of a correctly-rendered hover measured against a
+correctly-captured web reference - they were apart by as much as 0.38 before
+this round.
+
+**Where the remaining distance is.** The card frames (the 1px borders) are
+*not* the cost: masking a 5px band around every card shows the frames carry
+5.9% of the list pane's px>12 at a mean of 1.260, while the card *interiors*
+carry the rest at a mean of 3.287. So the residual is text rasterisation, not
+geometry:
+
+* Chrome composites the note cards' text with subpixel RGB antialiasing,
+  which carries 12-37% more ink than Slint's grayscale antialiasing on the same
+  glyphs. This is the dominant systematic term on every surface and cannot be
+  changed from layout code.
+* A 1 CSS px border snaps to a single device pixel in Slint where Chrome
+  spreads 1.25 device px over two rows - measured directly on the selected
+  card: the native paints row 133 at full accent, the web paints rows 132/133
+  at roughly 0.4/0.65.
+* The web's card boxes sit at fractional device positions (274 CSS px x 1.25 =
+  342.5), which is *why* its borders straddle two rows; the native's layout
+  rounds to whole positions. Same class, same effect.
+
+**Animations, audited against the deployed CSS rather than assumed.** Every
+transition in the app matches the web's, in duration and in kind:
+
+| element | web CSS | native |
+|---|---|---|
+| `.login-card input` | `transition: border-color .15s` | 150ms |
+| `.login-card button` | `transition: filter .15s` | 150ms |
+| `.iconbtn` | `transition: background .13s` | 130ms |
+| `.search input` | `transition: border-color .15s` | 150ms |
+| `.newbtn` | `transition: filter .15s` | 150ms |
+| `.card` | `transition: border-color .13s` | 130ms |
+| `.color-pop .sw` | `transition: transform .12s` | 120ms |
+| `.side-row:hover` | no transition | none (deliberate) |
+| `.card-pin` | no transition | none (deliberate) |
+
+The card pin's state machine matches too: `.card-pin { opacity:0 }`,
+`.card:hover .card-pin { opacity:1 }`, `.card-pin.pinned { opacity:1 }`, with
+`.card-pin svg { stroke:var(--text-dim) }` and `.card-pin.pinned svg { stroke:
+var(--accent) }` - the native drives all four from the same two inputs.
+
+Gates: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p notes
+--all-targets` clean apart from the pre-existing `ycore` doc warnings, release
+notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched. The
+live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read (the login POST the capture harness
