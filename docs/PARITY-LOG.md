@@ -513,6 +513,54 @@ border snaps to one device pixel where Chrome spreads it over two.
 Gates for v1.1.46: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
 notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
 release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+### 12. The topbar was top-aligning its children instead of centring them (v1.1.47)
+
+The last open residual from v1.1.46: the topbar's `.iconbtn` circles sat about
+2 device px above the web's. It turned out not to be a flooring artefact at all.
+
+**Slint's `HorizontalLayout` top-aligns a child that has an explicit height.**
+The web's `.topbar` is `align-items:center`, so a child of height h sits at
+`(64-h)/2`: the 40px circles at 12 CSS px (device 15) and the 42px pill at 11
+(device 13.75). The native's row gave both device 12.5 - one row high for the
+pill (hence the earlier `y: 0.8px` nudge) and two for every circle, which is
+why the pill needed a different correction from the icons and why no single
+offset could fix both.
+
+`alignment: center` on the row does **not** do what it looks like - it collapsed
+the fixed-width children out of the frame entirely - so the row keeps its
+default and each fixed-height child is centred by hand: a 44px wrapper (the
+row's content box with its 10px vertical padding) with the control inset by
+`(44-h)/2`, and the pill's wrapper inset by 1px. The pill and the `+` circle now
+measure device rows 14..65 and 15..64 against the web's 14..65 and 15..64 -
+exact - and the hamburger and lock are within 1 px, where they were two above.
+
+**Every surface improved, none regressed.** The topbar is on all of them:
+
+| surface | v1.1.46 | v1.1.47 | %px>12 |
+|---|---|---|---|
+| board (all notes) | 1.759 | **1.701** | 2.894 |
+| pinned | 1.214 | 1.156 | 2.047 |
+| favorites | 0.936 | 0.878 | 1.740 |
+| archive | 0.929 | 0.871 | 1.734 |
+| trash | 0.932 | 0.873 | 1.723 |
+| card hover | 1.768 | 1.709 | 2.945 |
+| sidebar toggled | 1.306 (dx=-1 dy=1) | 1.254 (dx=-1 dy=0) | 2.552 |
+| compact 900px | 0.732 | **0.612** | 1.041 |
+| editor full frame | 2.197 | 2.139 | 3.619 |
+| login gate / lock re-gate | 0.994 / 0.998 | unchanged (no topbar) | 0.867 / 0.868 |
+| wrong password | 1.037 | unchanged | 0.904 |
+
+The sidebar toggle's vertical offset is gone with the row's (dy=1 -> dy=0), and
+the compact state - which carries the whole topbar plus its pill - is now the
+closest surface in the app at 99.5% identical.
+
+Rounds 119/120/121 are byte-identical, all dx=dy=0 apart from the sidebar
+toggle's dx=-1.
+
+Gates for v1.1.47: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read (the login POST the capture harness
 requires); no capture or comparison wrote to it.

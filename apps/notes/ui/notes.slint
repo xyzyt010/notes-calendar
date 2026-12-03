@@ -591,11 +591,36 @@ export component MainWindow inherits Window {
                             padding-right: 12px;
                             padding-top: 10px;
                             padding-bottom: 10px;
+                            // Web .topbar is `align-items:center` with no
+                            // vertical padding, so a child of height h sits at
+                            // (64-h)/2: the 40px .iconbtn circles at 12 CSS px
+                            // (device 15) and the 42px pill at 11 (device
+                            // 13.75). Slint's HorizontalLayout instead
+                            // top-aligns any child that has an explicit height,
+                            // which put both at device 12.5 - one row high for
+                            // the pill and two for the circles. The row's 10px
+                            // vertical padding is therefore dropped and each
+                            // child is centred by hand: a 44px wrapper (the
+                            // unpadded bar's own height) with the control
+                            // inset by (44-h)/2.
                             spacing: 8px;       // web .topbar gap: 8px
-                            hamburgerBtn := IconButton {
-                                size: 40px; // web .iconbtn: 40px circle
-                                clicked => { root.toggle-sidebar(); }
-                                WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // Web .topbar centres each fixed-height child in its 64px bar, so the 40px
+                            // .iconbtn circle's top is (64-40)/2 = 12 CSS px
+                            // (device 15). Slint's HorizontalLayout top-aligns a
+                            // child with an explicit height instead, which put
+                            // the circle on device rows 13..62 against the web's
+                            // 15..64. A 44px wrapper - the row's content box with
+                            // its 10px vertical padding - insets the circle by
+                            // (44-40)/2 = 2px, which lands it exactly there.
+                            Rectangle {
+                                width: 40px;
+                                height: 44px;
+                                hamburgerBtn := IconButton {
+                                    y: 2px;
+                                    size: 40px; // web .iconbtn: 40px circle
+                                    clicked => { root.toggle-sidebar(); }
+                                    WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                                }
                             }
                             brand := HorizontalLayout {
                                 // Web @media (max-width:900px) hides only .logo span;
@@ -636,14 +661,13 @@ export component MainWindow inherits Window {
                                 height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
-                                    // Web .topbar centres the 42px pill in its
-                                    // 64px bar: top = (64-42)/2 = 11 CSS px =
-                                    // 13.75 device px, so the 1px focus border
-                                    // lands on device row 14. Slint floors the
-                                    // same 11px to row 13 and draws the border
-                                    // there - one device px above the web's. The
-                                    // pill is nudged down to land on row 14.
-                                    y: 0.8px;
+                                    // Web .topbar centres the 42px pill in its 64px
+                                    // bar, so its top is 11 CSS px = 13.75 device
+                                    // px and the 1px focus border lands on device
+                                    // row 14. Slint top-aligns a fixed-height child,
+                                    // so the pill needs the inset rather than the
+                                    // row's padding.
+                                    y: 1px;
                                     compact: root.compact;
                                     // Web #searchInput has a static placeholder in every view.
                                     placeholder: "Search your notes";
@@ -662,9 +686,10 @@ export component MainWindow inherits Window {
                             // width and pushed the search pill 4.7 CSS px left).
                             newNoteBtn := Rectangle {
                                 width: 42px;
-                                height: 40px;
+                                height: 44px;
                                 Rectangle {
                                     x: 2px;
+                                    y: 2px;
                                     width: 40px;
                                     height: 40px;
                                     border-radius: 20px;
@@ -692,12 +717,17 @@ export component MainWindow inherits Window {
                             }
                             // Webapp topbar right: [+] then sign-out (native maps it to
                             // locking the vault -> unlock screen, like the web's logout).
-                            IconButton {
-                                size: 40px; // web .iconbtn: 40px circle
-                                clicked => {
-                                    if root.app-lock-enabled { root.app-lock-now(); } else { root.lock-now(); }
+                            Rectangle {
+                                width: 40px;
+                                height: 44px;
+                                IconButton {
+                                    y: 2px;
+                                    size: 40px; // web .iconbtn: 40px circle
+                                    clicked => {
+                                        if root.app-lock-enabled { root.app-lock-now(); } else { root.lock-now(); }
+                                    }
+                                    WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                                 }
-                                WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                             }
                             // webapp parity: topbar right holds only the New note (+) action;
                             // Settings + layout cycle live in the rail (see sidebar below).
