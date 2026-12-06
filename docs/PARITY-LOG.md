@@ -632,6 +632,74 @@ Gates: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p notes
 --all-targets` clean apart from the pre-existing `ycore` doc warnings, release
 notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched. The
 live `:8760` service was only read.
+### 15. Verifier I: the editor's pin glyph, the missing caret, and two capture protocols (v1.1.49)
+
+A third independent verifier reproduced all 16 numbers in section 13 exactly,
+with its own comparer (which agreed with `tools/gcmp.py` to three decimals on
+every pair), its own fresh web references, and two more full rounds. It then
+reported four things measurably wrong rather than merely antialiased.
+
+**1. The editor-head pin was the wrong glyph.** The deployed app carries two
+different pin glyphs and the native had conflated them: `.card-pin` and the
+sidebar's Pinned row carry the Keep ghost (`M12 17v5 M9 10v1 ...`), while the
+editor head's `#pinBtn` carries a **pushpin** -
+`M15 4.5l4.5 4.5-7 7-4.5-4.5z` plus `M9 15l-6 6`, a rotated square with a stem.
+`web-icons.slint` gains `WebIconPushPin` for that one button. The slot's diff
+was 20.21 mean where the other five icons measured 5-12, so it was the single
+worst element in the editor; the editor's full frame went 2.139 -> 2.122.
+
+**2. The login card drew no caret.** Chrome draws a caret in every focused
+input; Slint's `TextInput` draws none at all, so the gate - the first screen
+anyone sees - had no caret from the first frame. Measured on the deployed app:
+device x 594, rows 428..453, one device px wide, ~21 CSS px tall, `--text`, at
+the input's 14px text origin. The username field's caret is pinned there and
+the field's selection is set to 0 on mount, because the web's `autofocus` also
+puts its caret at position 0 (not after "admin"). The password field's caret
+follows the dots, whose advance on the deployed app is 5.46 CSS px each, so
+Rust computes the offset - Slint has no string length to build it with. Both
+now measure the web's position exactly (username x 595 vs 594, password x 655
+vs 655). Login gate 0.994/0.865, wrong password 1.034/0.902.
+
+**3. `states2.sh` left the pointer on the hamburger**, so the toggled frame
+carried an `.iconbtn:hover` circle the web reference has no trace of (~1110
+px>12, ~0.02 mean). The pointer is parked away before that capture now, as it
+already was before the compact one. Sidebar toggled 1.254 -> 1.239, and its
+dy=1 offset is gone.
+
+**4. The web references drift daily.** The deployed notes are frozen at
+2026-12-02T07:39:25Z, so their `relTime()` label rolls over every midnight -
+it was "Yesterday" when the stored references were taken and is "2 Dec 2026"
+today. `verG_loop.sh` now points at `webcap-r300`/`webeditor-r300` and its
+header says the references must be re-taken with the round. The verifier
+measured the cost of comparing against a stale one at ~0.003-0.006 mean, so
+the numbers were honest either way - but the protocol now states it.
+
+**Rounds 190 and 192, canonical comparer, byte-identical:**
+
+| surface | mean | %px>12 |
+|---|---|---|
+| login gate | 0.994 | 0.865 |
+| wrong password | 1.034 | 0.902 |
+| lock re-gate | 0.997 | 0.867 |
+| board (all notes) | 1.706 | 2.904 |
+| pinned / favorites / archive / trash | 1.157 / 0.878 / 0.871 / 0.873 | 2.05 / 1.74 / 1.73 / 1.72 |
+| card hover | 1.713 | 2.953 |
+| sidebar toggled | 1.239 (dx=-1) | 2.428 |
+| compact 900px | 0.612 | 1.041 |
+| editor full frame | 2.122 | 3.608 |
+
+**A problem this turned up, which is not fixed:** building the same source on
+the VM yields a **20.88 MB** ELF (text 20.1 MB) against the 15.08 MB PE on
+Windows - identical toolchains (rustc 1.99.1 on both), so it is a platform
+difference rather than a stale artifact, and it is over the 20 MB limit on
+Linux. It is not a regression from this session: the Windows binary grew only
+by the 61 KB glow PNG. It needs a decision - either the limit applies to the
+Windows artifact only, or the Linux build needs a size pass.
+
+Gates for v1.1.49: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read (the login POST the capture harness
