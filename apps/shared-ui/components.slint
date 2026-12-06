@@ -226,8 +226,9 @@ export component IconButton inherits Rectangle {
     height: size;
     // Web .iconbtn { border-radius:50% } - a circle whatever the size. This
     // was size/4, a rounded square: the hover fill measured 32 px wide on its
-    // topmost row where the web's circle measured 11.
-    border-radius: size / 2;
+    // topmost row where the web's circle measured 11. The native's other
+    // layouts keep the rounded square they were designed with.
+    border-radius: Theme.web-exact ? (size / 2) : (size / 4);
     background: root.selected
         ? Theme.icon-hover-bg
         : (ta.has-hover ? (root.danger ? Theme.danger-soft : Theme.icon-hover-bg) : transparent);
