@@ -70,6 +70,10 @@ xdotool mousemove --sync 1100 400; sleep 0.6
 
 # sidebar toggle, settled
 xdotool mousemove --sync 26 36; sleep 0.5; xdotool click 1; sleep 1.6
+# Park the pointer away from the controls before capturing: the click above
+# leaves it on the hamburger, so this frame carried a .iconbtn:hover circle
+# the web reference has no trace of (~1110 px>12, ~0.02 mean).
+xdotool mousemove --sync 1130 700; sleep 0.8
 scrot "$S/40-toggled.png"
 xdotool mousemove --sync 26 36; sleep 0.5; xdotool click 1; sleep 1.6
 

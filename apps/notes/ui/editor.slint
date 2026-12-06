@@ -9,7 +9,7 @@ import {
     IconChevronUp, IconChevronDown, IconDownload, IconExternalLink, IconDroplet,
 } from "../../shared-ui/icons.slint";
 import {
-    WebIconPin, WebIconStar, WebIconArchive, WebIconTrash,
+    WebIconPin, WebIconPushPin, WebIconStar, WebIconArchive, WebIconTrash,
 } from "../../shared-ui/web-icons.slint";
 import {
     IconButton, FolderData, NoteImageData, ChecklistItemData, TextButton, NoteCheckBox,
@@ -140,7 +140,9 @@ export component EditorPane inherits Rectangle {
                         spacing: 2px;
                         alignment: start;
                         IconButton { size: 40px; clicked => { root.toggle-pin(); }
-                            WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                            // Web #pinBtn is the PUSHPIN glyph, not the Keep
+                            // ghost the card pin and the sidebar row use.
+                            WebIconPushPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                         IconButton { size: 40px; clicked => { root.toggle-favorite(); }
                             WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                         IconButton { size: 40px; clicked => { root.toggle-archive(); }

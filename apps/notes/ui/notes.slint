@@ -226,6 +226,12 @@ export component MainWindow inherits Window {
     in-out property <bool> app-locked: false;
     in-out property <string> app-login-user: "admin";
     in-out property <string> app-login-pass: "";
+    // The login card's password caret is placed by measuring this mask's width;
+    // Rust builds it because Slint has no string length.
+    in-out property <string> app-login-pass-mask: "";
+    // The password field's dots advance 5.46 CSS px each (measured on the
+    // deployed app), so the caret after n of them is n * 5.46 past the padding.
+    in-out property <length> app-login-pass-caret-off: 0px;
     in-out property <string> app-login-error: "";
     in-out property <bool> app-lock-enabled: false;
     // Graph: true only while dragging/rotating (the web has no graph, and an
@@ -343,6 +349,8 @@ export component MainWindow inherits Window {
     callback vault-unlock();
     callback app-sign-in();
     callback app-forgot-password();
+    // Keep the login card's password mask (used to place its caret) in step.
+    callback app-login-pass-changed();
     callback app-lock-set(string, string);
     callback app-lock-clear(string);
     callback app-lock-now();
@@ -2066,6 +2074,10 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
             LoginOverlay {
                 username <=> root.app-login-user;
                 password <=> root.app-login-pass;
+                // Rust builds the mask string so the password field's caret can
+                // measure its width (Slint has no string length).
+                changed password => { root.app-login-pass-changed(); }
+                pass-caret-off: root.app-login-pass-caret-off;
                 error: root.app-login-error;
                 sign-in => { root.app-sign-in(); }
                 forgot => { root.app-forgot-password(); }

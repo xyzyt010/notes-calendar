@@ -62,6 +62,26 @@ export component WebIconFile inherits Path {
     preferred-height: 24px;
 }
 
+// Web #pinBtn (the editor head's pin) - a PUSHPIN: a rotated square with a
+// stem. The web uses two different pin glyphs and this is the other one:
+// .card-pin and the sidebar's Pinned row carry the Keep ghost (WebIconPin
+// below), while the editor head's button carries this pushpin. They are not
+// interchangeable, and the native used to draw the ghost for both.
+export component WebIconPushPin inherits Path {
+    in property <color> stroke-color: #9aa0a6;
+    stroke: stroke-color;
+    // web svg stroke-width 2/24 viewBox units, scaled by the rendered size
+    stroke-width: (root.preferred-width / 24px) * 2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    fit: contain;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    commands: "M15 4.5 L19.5 9 L12.5 16 L8 11.5 Z M9 15 L3 21";
+}
+
 export component WebIconPin inherits Path {
     in property <color> stroke-color: #9aa0a6;
     stroke: stroke-color;

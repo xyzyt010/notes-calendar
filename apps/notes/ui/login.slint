@@ -17,6 +17,10 @@ import { IconGhost } from "../../shared-ui/icons.slint";
 export component LoginOverlay inherits Rectangle {
     in-out property <string> username: "admin";
     in-out property <string> password: "";
+    // The caret for the password field needs the mask's width, which Rust
+    // builds from the password's length (Slint has no string length).
+    in property <string> pass-mask: "";
+    in property <length> pass-caret-off: 0px;
     in-out property <string> error: "";
     private property <bool> sign-hover: signTa.has-hover;
 
@@ -120,6 +124,21 @@ export component LoginOverlay inherits Rectangle {
                         border-width: 1px;
                         border-color: userInput.has-focus ? Theme.accent : transparent;
                         animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // Chrome draws a caret in the focused input - ~1 device px
+                        // wide, ~26 device px tall, vertically centred, in the text
+                        // colour - while Slint's TextInput draws none at all.
+                        // Measured on the deployed app: device x 594, rows
+                        // 428..453, i.e. the input's 14px text origin. The web's
+                        // #username is autofocus, so the login gate shows it from
+                        // the very first frame.
+                        caret := Rectangle {
+                            x: 17.5px;              // web .login-card input padding: 0 14px
+                            y: (parent.height - 21px) / 2;
+                            width: 0.8px;
+                            height: 21px;
+                            background: Theme.text;
+                            visible: userInput.has-focus;
+                        }
                         userInput := TextInput {
                             x: 15px;
                             width: parent.width - 30px;
@@ -128,6 +147,10 @@ export component LoginOverlay inherits Rectangle {
                             color: Theme.text;
                             vertical-alignment: center;
                             selection-background-color: Theme.accent-soft;
+                            // Web `autofocus` focuses the field AND puts the caret
+                            // at position 0 (measured: the caret sits at the
+                            // input's text origin, before "admin"), so match it.
+                            init => { userInput.set-selection-offsets(0, 0); }
                             text <=> root.username;
                             key-pressed(event) => {
                                 if event.text == "\n" { passInput.focus(); return accept; }
@@ -155,6 +178,19 @@ export component LoginOverlay inherits Rectangle {
                         border-width: 1px;
                         border-color: passInput.has-focus ? Theme.accent : transparent;
                         animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // Chrome's caret in the focused password field. After
+                        // typing, the cursor is at the end of the text, so the
+                        // caret sits after the dots; a hidden Text with the same
+                        // face measures that width (a Text laid out in a plain
+                        // Rectangle takes its natural width).
+                        passCaret := Rectangle {
+                            x: 16.5px + root.pass-caret-off;
+                            y: (parent.height - 21px) / 2;
+                            width: 0.8px;
+                            height: 21px;
+                            background: Theme.text;
+                            visible: passInput.has-focus;
+                        }
                         passInput := TextInput {
                             width: parent.width - 30px;
                             height: 100%;

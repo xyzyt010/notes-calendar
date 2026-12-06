@@ -3133,6 +3133,18 @@ pub fn run_ui() -> anyhow::Result<()> {
             });
         }
         {
+            // The login card's password caret sits after the dots, and the dots
+            // advance 5.46 CSS px each on the deployed app. Slint has no string
+            // length, so Rust builds both the mask and the caret's offset.
+            let ui2 = ui.clone_strong();
+            ui.on_app_login_pass_changed(move || {
+                let pw = ui2.get_app_login_pass();
+                let n = pw.chars().count();
+                let off = n as f32 * 5.46;
+                ui2.set_app_login_pass_caret_off((off * 1000.0).round() / 1000.0);
+            });
+        }
+        {
             let ui2 = ui.clone_strong();
             let st = state.clone();
             ui.on_app_lock_set(move |password: SharedString, confirm: SharedString| {

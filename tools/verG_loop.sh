@@ -55,11 +55,11 @@ L=/tmp/keep-shot/login3x-r$R
 G=/tmp/keep-shot/webloginfocus
 cmp "login-gate      " "$L/10-login.png"       "$G/web-login-gate.png"
 cmp "wrong-password  " "$L/11-login-error.png" "$G/web-login-wrong.png"
-cmp "unlock-board    " "$L/20-app.png"         /tmp/keep-shot/webcap-r200/web-view-all.png
+cmp "unlock-board    " "$L/20-app.png"         /tmp/keep-shot/webcap-r300/web-view-all.png
 cmp "lock-re-gate    " "$L/30-login-again.png" "$G/web-login-gate.png"
 
 V=/tmp/keep-shot/views-r$R
-C=/tmp/keep-shot/webcap-r200
+C=/tmp/keep-shot/webcap-r300
 cmp "view all-notes  " "$V/00-notes.png"     "$C/web-view-all.png"
 cmp "view pinned     " "$V/01-pinned.png"    "$C/web-view-pinned.png"
 cmp "view favorites  " "$V/02-favorites.png" "$C/web-view-favorites.png"
@@ -69,8 +69,8 @@ cmp "view trash      " "$V/04-trash.png"     "$C/web-view-trash.png"
 S=/tmp/keep-shot/states2-r$R
 H=/tmp/keep-shot/webhover-r$HOVER
 cmp "card-hover      " "$S/20-card-hover.png" "$H/web-hover-card.png"
-cmp "sidebar-toggled " "$S/40-toggled.png"    /tmp/keep-shot/webcap-r200/web-toggled.png
-cmp "compact-900px   " "$S/50-compact.png"    /tmp/keep-shot/webcap-r200/web-compact.png
+cmp "sidebar-toggled " "$S/40-toggled.png"    /tmp/keep-shot/webcap-r300/web-toggled.png
+cmp "compact-900px   " "$S/50-compact.png"    /tmp/keep-shot/webcap-r300/web-compact.png
 
 E=/tmp/keep-shot/vfy-editor-r$R
 cmp "editor-open-note" "$E/10-editor.png" /tmp/keep-shot/vfy-webeditor-r1/10-editor.png
