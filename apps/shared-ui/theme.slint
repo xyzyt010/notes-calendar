@@ -1,14 +1,14 @@
 // Shared design tokens for the yellod apps (Notes & Calendar).
 // Import this file, then reference Theme.* anywhere.
 
-import "../../assets/fonts/Inter-Regular.ttf";
-import "../../assets/fonts/Inter-Medium.ttf";
-import "../../assets/fonts/Inter-SemiBold.ttf";
-import "../../assets/fonts/Inter-Bold.ttf";
-import "../../assets/fonts/Inter-Light.ttf";
-import "../../assets/fonts/Inter-Italic.ttf";
-import "../../assets/fonts/Inter-SemiBoldItalic.ttf";
-import "../../assets/fonts/Inter-MediumItalic.ttf";
+// No font is imported here. The apps used to embed the eight Inter faces
+// (assets/fonts/*.ttf, 3.2 MB of .rodata) and set default-font-family to
+// "Inter", but the browser's own rendering asks for "Inter, system-ui,
+// sans-serif" and fontconfig substitutes on the machine that renders it - so
+// the native now resolves the same family the browser resolves (Noto Sans on
+// Linux, Segoe UI on Windows; see apps/notes/src/lib.rs os_font_family) and
+// nothing requests "Inter" any more. Dropping the imports takes the Linux
+// release binary from 20.88 MB to under the 20 MB limit.
 
 export global Theme {
     // Master switch. Toggled from settings; everything derives from it.
