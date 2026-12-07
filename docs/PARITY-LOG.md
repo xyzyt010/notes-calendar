@@ -699,6 +699,59 @@ Windows artifact only, or the Linux build needs a size pass.
 Gates for v1.1.49: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
 notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
 release notes.exe 15.08 MB (limit 20 MB). SUITE_DISABLE_NOTES gating untouched.
+### 16. The release binary is 17.5 MB because the Inter faces were embedded for nothing (v1.1.50)
+
+v1.1.49 left a hard gate violation open: the Linux release binary was 20.88 MB
+against the 20 MB limit, while Windows reported 15.08 MB on an identical
+toolchain. Two separate things were wrong.
+
+**The Windows figure was stale.** Cargo had not re-linked the release binary
+since December 3, so the size gate had been read off a binary predating the
+caret, the pushpin, the footer-rule and the compact-topbar work. The correct
+current size only appeared after forcing the link. Every size figure in this
+log from December 3 onward should be read as "the size at that commit, measured
+on a freshly linked binary" - which is what the gate means anyway.
+
+**The Linux excess was the embedded fonts.** `apps/shared-ui/theme.slint`
+imported all eight Inter faces from `assets/fonts/` (3.20 MB of TrueType), and
+Slint embeds anything imported into `.rodata`. Nothing has asked for "Inter"
+since the browser's own rendering set the standard: the web requests
+`"Inter, system-ui, sans-serif"` and fontconfig substitutes on whichever
+machine renders it, so the native resolves the family the browser resolves
+(Noto Sans on Linux, Segoe UI on Windows, from `os_font_family` in
+`apps/notes/src/lib.rs`), and every `font-family` in the tree is either
+`"Noto Sans"` or the OS-driven `ui-font-family`. Sectioned, the release binary
+was `.text` 9.72 MB, `.rodata` **7.51 MB**, `.eh_frame` 1.58 MB, `.rela.dyn`
+1.05 MB; dropping the imports takes `.rodata` to 4.16 MB
+(`-Wl,--icf=all` was tried first and saved only 0.14 MB, which rules out code
+duplication as the cause and points straight at the font data).
+
+| build | before | after |
+|---|---|---|
+| Linux `notes` | 20.88 MB (**over**) | **17.53 MB** |
+| Windows `notes.exe` | 15.08 MB (stale) | **11.89 MB** |
+
+**Rendering is unchanged, which is the point.** Rounds 200/201/203 re-measure
+every surface and every number is identical to v1.1.49: login gate 0.994/0.865,
+wrong password 1.034/0.902, unlock board 1.706/2.904, lock re-gate 0.997/0.867,
+board 1.706/2.904, pinned 1.157, favorites 0.878, archive 0.871, trash 0.873,
+card hover 1.713, sidebar toggled 1.239 (dx=-1), compact 0.612/1.041, editor
+full frame 2.122/3.608.
+
+Two frames in round 201 failed to capture - the board had not settled, and the
+lock frame came out at dx=-12 dy=-8 - and were re-captured clean in round 203 at
+1.706 and 0.997. Those are capture failures, not regressions; they are recorded
+because the same class of miss (a stale binary, an unsettled frame) is what made
+this session's numbers hard to trust, and both were only caught by re-running.
+
+The font files themselves stay in `assets/fonts/` (licensed assets, and other
+apps may want them); only the imports are gone.
+
+Gates for v1.1.50: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 11.89 MB and VM release notes 17.53 MB, both under the 20 MB
+limit. SUITE_DISABLE_NOTES gating untouched. The live `:8760` service was only
+read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
