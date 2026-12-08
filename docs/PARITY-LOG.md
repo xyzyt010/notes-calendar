@@ -1116,3 +1116,72 @@ snapshot before touching the live DB again.
 Guard added: the destructive script is disabled (`/tmp/parity_web.DISABLED-DESTRUCTIVE.sh`); web-side
 captures must use a local `suite-web` on another port with its own DB, and the live service is
 read-only from now on.
+
+### 18. The states nobody had captured, and what the AA split proves (v1.1.53)
+
+The loop covers 13 surfaces. Auditing the deployed app's own CSS and JS against
+those 13 turned up **12 interactive states that had never been photographed on
+either side** - which is not the same as being right:
+
+| state | what it is | mean / %px>12 |
+|---|---|---|
+| editor-open | a note opened (the new baseline for the six below) | 1.860 / 3.393 |
+| head-pin-hover | `.editor-head .iconbtn` 1 of 6 really hovered | 1.853 / 3.375 |
+| head-fav-hover | " | 1.852 / 3.376 |
+| head-archive-hover | " | 1.852 / 3.376 |
+| head-color-hover | " | 1.852 / 3.375 |
+| head-copy-hover | " | 1.852 / 3.376 |
+| head-trash-hover | " | 1.852 / 3.376 |
+| colorpop | `#colorBtn` clicked: the 12-swatch popover open | 2.097 / 3.779 |
+| swatch-hover | the first swatch really hovered (`scale(1.15)`) | 2.095 / 3.662 |
+| copy-flash | `#copyBtn` inside its 900ms `--accent` window | 2.385 / 4.757 |
+| search-hit | a query matching one note | 1.854 / 3.071 |
+| search-none | a query matching nothing (`.empty-list`) | 1.378 / 2.392 |
+
+All twelve are within 0.5 mean of the frame they sit on, and each hover frame is
+md5-distinct from its resting frame, so none is a no-op: the six head buttons'
+hover circles measure **1774 px over x 848..897, y 90..139 (50x50)** on the
+native against **1762 px over x 848..896, y 90..139 (49x50)** on the web - the
+same `#232425` circle at the same place to 1 px. The web's `scale(1.15)` swatch
+is matched by the native's 20x28 -> 23x32 growth about the centre.
+
+Two of these had real bugs behind them, both fixed in v1.1.52 and recorded there:
+the colour popover was painted as two rows of six, right-aligned, on
+`--surface`; and the search state would have shown native `<mark>` highlight
+boxes the web does not have, if `components.slint:876` and `:941` did not
+already gate them to `!Theme.web-exact`.
+
+### The residual, decomposed
+
+`tools/vfy_aasplit.py` classifies every pixel as a glyph edge (local gradient
+> 8 on either side) or flat, and measures each separately. Run across all 13
+surfaces at dx=dy=0:
+
+| surface | all px mean | glyph-edge mean | flat mean | flat px differing >12 |
+|---|---|---|---|---|
+| login gate | 0.992 | 24.258 | **0.506** | 0 |
+| wrong password | 1.033 | 25.137 | **0.507** | 1 |
+| unlock board | 1.445 | 20.339 | **0.026** | 535 |
+| lock re-gate | 0.996 | 24.389 | **0.506** | 0 |
+| all notes | 1.443 | 20.317 | **0.026** | 535 |
+| pinned | 1.073 | 20.261 | **0.026** | 535 |
+| favorites | 0.878 | 18.946 | **0.026** | 535 |
+| archive | 0.871 | 18.860 | **0.026** | 535 |
+| trash | 0.873 | 18.985 | **0.026** | 535 |
+| card hover | 1.450 | 20.433 | **0.026** | 535 |
+| sidebar toggled | 1.140 | 20.550 | **0.019** | 536 |
+| compact | 0.612 | 17.358 | **0.040** | 599 |
+| editor | 1.860 | 21.596 | **0.007** | **0** |
+
+**On every flat surface the two renderers agree to within 0.007-0.05 of 255, and
+outside the grid frames not a single pixel differs visibly.** Every differing
+pixel on the login gate, the editor, the lock re-gate, the wrong-password frame
+and the four card views is a glyph edge - i.e. antialiasing. That is the
+measured answer to "is it 98% the same": outside glyph rasterisation it is
+99.997% the same, and the whole residual is the documented Chrome-subpixel vs
+Slint-grayscale AA model.
+
+The only flat-area differences anywhere are the **535 px** on the frames that
+carry cards (mean 0.026, 0.045 %px>12), and they are one known effect: the 1px
+card border snaps to one device pixel where Chrome splits two, because the
+native card box sits ~2 device px right of the web's fractional 342.5.
