@@ -1,4 +1,9 @@
 #!/bin/bash
+# NOTE: this file is SOURCE in the repo (tools/). Before running it, push it
+#       with `powershell tools/sync-harness.ps1`, or you may be measuring a
+#       stale copy - a pre-v1.1.44 /tmp/hovertest2.sh once made a verifier
+#       report two faults in this file that do not exist (see sync-harness.ps1).
+
 # login3x.sh <round> <password> — deterministic native login/unlock verification loop.
 # Fresh Xvfb + fresh data dir per round; each submit is verified against the app's
 # own [applock] log line, so a "pass" means the gate really fired.

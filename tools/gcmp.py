@@ -10,6 +10,11 @@ Mean is the mean absolute per-channel difference over the inner region
 12/255 - the "visibly different pixel" rate, which is what a side-by-side
 reviewer would actually notice.
 """
+# NOTE: this file is SOURCE in the repo (tools/). Before running it, push it
+#       with `powershell tools/sync-harness.ps1`, or you may be measuring a
+#       stale copy - a pre-v1.1.44 /tmp/hovertest2.sh once made a verifier
+#       report two faults in this file that do not exist (see sync-harness.ps1).
+
 import sys
 import numpy as np
 from PIL import Image

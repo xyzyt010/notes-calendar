@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# NOTE: this file is SOURCE in the repo (tools/). Before running it, push it
+#       with `powershell tools/sync-harness.ps1`, or you may be measuring a
+#       stale copy - a pre-v1.1.44 /tmp/hovertest2.sh once made a verifier
+#       report two faults in this file that do not exist (see sync-harness.ps1).
+
 """webcap_editor2.py <round> — the deployed app with the first note open.
 
 Clicks .card[0] exactly like the native's vfy_editorshot.sh clicks its first

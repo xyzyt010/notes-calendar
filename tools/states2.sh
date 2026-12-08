@@ -1,4 +1,9 @@
 #!/bin/bash
+# NOTE: this file is SOURCE in the repo (tools/). Before running it, push it
+#       with `powershell tools/sync-harness.ps1`, or you may be measuring a
+#       stale copy - a pre-v1.1.44 /tmp/hovertest2.sh once made a verifier
+#       report two faults in this file that do not exist (see sync-harness.ps1).
+
 # states2.sh <round> — the three state comparisons that need a matching capture
 # protocol: the compact breakpoint at the web's 900x508 CSS window (1125x635
 # device px), the card hover, and the sidebar toggle with a longer settle.

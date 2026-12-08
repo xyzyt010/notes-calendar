@@ -1,4 +1,9 @@
 """Win+D (show desktop), launch an app, wait, capture full screen."""
+# NOTE: this file is SOURCE in the repo (tools/). Before running it, push it
+#       with `powershell tools/sync-harness.ps1`, or you may be measuring a
+#       stale copy - a pre-v1.1.44 /tmp/hovertest2.sh once made a verifier
+#       report two faults in this file that do not exist (see sync-harness.ps1).
+
 import ctypes, subprocess, time, sys
 
 u32 = ctypes.windll.user32
