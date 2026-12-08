@@ -1,4 +1,4 @@
-# sync-harness.ps1 — push the repo's capture harness to the VM and prove it landed.
+# sync-harness.ps1 - push the repo's capture harness to the VM and prove it landed.
 #
 # WHY THIS EXISTS
 # The verification scripts run on the VM out of /tmp, but they are SOURCE in this
@@ -12,46 +12,86 @@
 # and the "+" hover really does paint #aecbfa -> #bcdbff with the glyph going
 # #0b326e -> #0c3677.
 #
-# Run this before ANY verification loop, and after any VM reboot (the VM's /tmp
-# is wiped on reboot, which also destroys every capture and reference).
+# The VM's /tmp is also wiped on reboot, which destroys every capture AND every
+# web reference with it - so the references must be re-captured in the same
+# session as each round anyway (the calendar's date rolls over at midnight).
+#
+# Run this before ANY verification loop.
 
 $ErrorActionPreference = "Stop"
-$key = "$HOME\.ssh\hs01_windows_key"
-$host = "hs01@192.168.1.12"
+$key  = "$HOME\.ssh\hs01_windows_key"
+$vmhost = "hs01@192.168.1.12"
 
+# ---- VM-side scripts: everything the loop needs, and only that. -------------
 $files = @(
+    # comparers / analysis
     "tools/gcmp.py",
+    "tools/vfy_focus.py",
+    "tools/vfy_ascii.py",
+    "tools/vfy_aasplit.py",
+    "tools/vfy_ghostink.py",
+    "tools/vfy_hoverchk.py",
+    "tools/vfy_full.py",
+    "tools/vfy_regions.py",
+    "tools/vfy_structblur.py",
+    "tools/vfy_popover.py",
+    "tools/vfy_notecount.py",
+    "tools/vfy_blobs.py",
+    "tools/vfy_extra.py",
+    # notes capture
     "tools/webhover.py",
     "tools/weblogincap.py",
     "tools/webcap_editor2.py",
     "tools/login3x.sh",
-    "tools/views.sh",
     "tools/states2.sh",
     "tools/hovertest2.sh",
     "tools/verG_loop.sh",
     "tools/hoverparity.sh",
-    "tools/hovertest2.sh",
-    "tools/launch_clean.py"
+    "tools/hoverround3.sh",
+    "tools/views.sh",
+    "tools/launch_clean.py",
+    "tools/mkverifier.py",
+    "tools/login_cfg.py",
+    "tools/parity_seed_native.py",
+    "tools/parity_fixture.py",
+    # calendar capture
+    "tools/vfyC_nativecap.sh",
+    "tools/vfyC_webcap.py",
+    "tools/vfyC_cmp.py",
+    "tools/vfyC_blocks.py",
+    "tools/vfyC_clean_db.py",
+    "tools/vfyC_data.py"
 )
 
+# de-duplicate while keeping order (the file list is hand-maintained)
+$seen = @{}
+$files = $files | Where-Object { if ($seen.ContainsKey($_)) { $false } else { $seen[$_] = $true; $true } }
+
+$pushed = 0
 foreach ($f in $files) {
     if (-not (Test-Path $f)) { Write-Warning "missing $f - skipped"; continue }
     $name = Split-Path $f -Leaf
-    scp -i $key $f "${host}:/tmp/$name" | Out-Null
+    scp -i $key $f "${vmhost}:/tmp/$name" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "scp failed for $f" }
+    $pushed++
 }
 
 # prove the copies match, by hash, on both sides
 Write-Host ""
-Write-Host "harness pushed to /tmp on $host - verifying by md5"
+Write-Host "harness pushed to /tmp on $vmhost - verifying by md5 ($pushed files)"
+$bad = 0
 foreach ($f in $files) {
     if (-not (Test-Path $f)) { continue }
     $name = Split-Path $f -Leaf
     $local = (Get-FileHash $f -Algorithm MD5).Hash.ToLower()
-    $remote = (ssh -i $key $host "md5sum /tmp/$name 2>/dev/null" ) -split " " | Select-Object -First 1
+    $remote = (ssh -i $key $vmhost "md5sum /tmp/$name 2>/dev/null") -split " " | Select-Object -First 1
     $remote = "$remote".Trim().ToLower()
-    $ok = if ($local -eq $remote) { "OK " } else { "DIFF" }
-    Write-Host ("  {0} {1,-24} local {2}  remote {3}" -f $ok, $name, $local, $remote)
+    if ($local -ne $remote) {
+        $bad++
+        Write-Host ("  DIFF {0,-24} local {1}  remote {2}" -f $name, $local, $remote)
+    }
 }
+if ($bad -gt 0) { throw "$bad file(s) did not land - the VM copy is still stale" }
+Write-Host "  all $pushed files match by md5"
 Write-Host ""
 Write-Host "SYNC-HARNESS-DONE"
