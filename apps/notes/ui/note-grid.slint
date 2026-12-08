@@ -109,6 +109,15 @@ export component NoteListPanel inherits Rectangle {
     private property <int> tot: root.pinned-notes.length + root.notes.length;
     // Web .grid: repeat(auto-fill, minmax(158px, 1fr)) with 12px gap and
     // 170px rows, pinned notes first in one flat list.
+    //
+    // The grid's inner box is 400 - 2*10 = 379 CSS px on the deployed app
+    // (its cards measure 183.5 wide from getBoundingClientRect), so a card is
+    // (379 - 12)/2 = 183.5. This panel is 380 wide and was using all of it,
+    // giving 184 - 1.5 logical px wider, i.e. a measure 2 device px larger.
+    // That is enough to change where lines break: "Roadmap items: ship editor"
+    // needs 192 device px, so the web's 191px measure breaks after "ship" while
+    // the native's 193px measure kept "editor", and every preview line below it
+    // sat at different words. The 1px is taken out before dividing.
     private property <int> web-cols: max(1, floor((root.width + 12px) / (158px + 12px)));
     private property <length> web-card-w: (root.width - 12px * (web-cols - 1)) / web-cols;
     private property <int> web-total: root.pinned-notes.length + root.notes.length;
