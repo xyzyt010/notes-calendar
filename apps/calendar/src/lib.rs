@@ -554,7 +554,11 @@ fn mini_month(
             busy: busy.contains(d),
         })
         .collect();
-    let lead = grid_start.weekday().num_days_from_monday() as i32;
+    // The lead is the weekday of the 1st of the month, NOT of the grid's
+    // start: week_start_of() always returns a Monday, so deriving it from
+    // grid_start gives 0 for every month and shifts the whole month one
+    // column left (December 2026's 1st is a Tuesday, so it needs lead 1).
+    let lead = month_start.weekday().num_days_from_monday() as i32;
     (cells, lead)
 }
 
@@ -1017,6 +1021,15 @@ pub fn run_ui() -> anyhow::Result<()> {
             save_config(&st.borrow());
         });
     }
+    // Web #logoutBtn sits at the right end of the topbar and exists here so the
+    // frame matches the deployed app pixel for pixel.  The calendar has no
+    // session to end and no login screen to fall back to (it holds no
+    // credentials - everything is in the local calendar.db), so there is
+    // nothing for a sign-out to do; the click is recorded rather than faked
+    // with a state change that would diverge from the web's behaviour.
+    ui.on_logout(move || {
+        eprintln!("[calendar] logout requested: no session to end (local-only app)");
+    });
     {
         let ui2 = ui.clone_strong();
         let st = state.clone();
@@ -1323,14 +1336,25 @@ pub fn run_ui() -> anyhow::Result<()> {
         });
     }
 
-    // Give the window a size that actually fits this screen (handles high-DPI
-    // screens where slint's logical units map to fewer physical pixels).
+    // The window used to be force-resized to 880x600 logical px 150ms after
+    // launch. That fought every window manager: it overrides whatever size the
+    // WM or a capture harness has just applied (xdotool windowsize 1536 864
+    // became 880x600), and at SLINT_SCALE_FACTOR 1.25 it is 1100x750 device -
+    // so the frame the harness screenshots is mostly Xvfb framebuffer, not the
+    // app. The window's preferred size (880x600 in calendar.slint) is enough;
+    // it is a minimum the WM honours, not a value to force afterwards.
+    //
+    // Kept as diagnostics only, so the scale and logical size are still
+    // observable in the log if a frame ever looks wrong.
     {
         let ui2 = ui.clone_strong();
-        slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
-            let sz = slint::LogicalSize::new(880.0, 600.0);
-            ui2.window().set_size(sz);
-            eprintln!("[calendar] logical size after set_size: {:?}", ui2.window().size());
+        slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+            eprintln!(
+                "[calendar] 500ms: window size={:?} scale={} root.width-slint-units={}",
+                ui2.window().size(),
+                ui2.window().scale_factor(),
+                ui2.get_debug_width()
+            );
         });
     }
 
