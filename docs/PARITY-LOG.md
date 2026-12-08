@@ -752,6 +752,59 @@ notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
 release notes.exe 11.89 MB and VM release notes 17.53 MB, both under the 20 MB
 limit. SUITE_DISABLE_NOTES gating untouched. The live `:8760` service was only
 read.
+### 17. The card preview broke in the wrong place, and the fix was the measure not the card (v1.1.51)
+
+The largest remaining difference on the board: the "Meeting notes" card's four
+clamped preview lines carried 110 characters where the web carries 93 (line
+widths 193/190/186/179 device px against 146/130/167/188), so every line below
+the first sat at different words.
+
+**The fonts agree.** "Roadmap items: ship" measures 146 device px on both sides,
+character for character - R 7 px, o 7, a 7, d 7, m 12, a 6, p 7, i 1, t 4, e 7,
+m 11, s 6, `:` 1, s 6, h 7, i 2, p 7 - identical to within one pixel. So the
+difference is the **measure**, not the type.
+
+**The card is 1.5 logical px too wide.** The deployed grid's inner box is
+400 - 2*10 = 379 CSS px (its cards measure 183.5 wide from
+`getBoundingClientRect`), so a card is (379 - 12)/2 = 183.5. This panel is 380
+wide and used all of it, giving 184. "Roadmap items: ship editor" needs 192
+device px, so the web's 191px measure breaks after "ship" while the native's
+193px measure kept "editor" - and every line below the first shifted with it.
+
+**The first attempt was the obvious wrong one, and is recorded because it is the
+obvious one.** Taking the pixel out of the card width (a `-1px` in the grid
+formula) did fix the wrapping: the four lines measured 146/129/167/186 against
+the web's 146/129/166/187. But it narrowed the cards, which moved the whole grid
+1-2 device px left, so the board got *worse* at dx=dy=0 (1.706 -> 1.771) even
+though its best shift improved (1.659 at dx=-1). A positional error is not
+better than a line-breaking one.
+
+**The right lever is the measure, not the box.** The card's web-exact horizontal
+padding goes from `14px` to `14.4px`: the text measure narrows by one device px,
+and the card - and therefore every card's x - stays exactly where it was.
+"Roadmap items: ship" now breaks on both sides, and the card's text ink starts
+at device x 607 on both, where it was 605.
+
+| surface | v1.1.50 | v1.1.51 |
+|---|---|---|
+| board (all notes) | 1.706 | **1.443** |
+| pinned | 1.157 | 1.073 |
+| card hover | 1.713 | 1.450 |
+| sidebar toggled | 1.239 | 1.116 |
+| editor full frame | 2.122 | **1.860** |
+
+The four frames that carry no wrapped card preview - login gate, wrong
+password, lock re-gate, compact - are unchanged, which is what narrowing a
+measure that only exists on cards should do.
+
+Rounds 220 and 221 are byte-identical, all dx=dy=0 apart from the sidebar
+toggle's dy=1. Every surface with cards improved; none regressed.
+
+Gates for v1.1.51: `cargo test -p notes` 4 passed/0 failed, `cargo clippy -p
+notes --all-targets` clean apart from the pre-existing `ycore` doc warnings,
+release notes.exe 11.89 MB and VM release notes 17.53 MB, both under the 20 MB
+limit. SUITE_DISABLE_NOTES gating untouched. The live `:8760` service was only
+read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
