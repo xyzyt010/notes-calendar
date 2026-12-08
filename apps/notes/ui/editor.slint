@@ -672,77 +672,134 @@ export component EditorPane inherits Rectangle {
 
     }
 
-    // Web #colorPop: 12 swatches in two rows, no extra chrome.
+    // Web #colorPop.  The droplet's wrapper is `.color-wrap { position:relative }`
+    // and the popover is `position:absolute; top:46px; left:0` - so it hangs 46px
+    // below the DROPLET's own top-left corner, not off the pane's right edge.
+    // That corner is pane-x 140 (the head's 14px padding plus the pin/fav/archive
+    // buttons: 3 * (40 + 2)) and pane-y 54 (the six buttons sit 8px inside the
+    // 56px head, so the droplet's top is at 8).
+    //
+    // It is ONE row of all twelve swatches - `.color-pop` has no flex-wrap, so
+    // 20*12 + 6*11 + 2*10 = 326px wide and 28 + 2*8 = 44px tall, filled with
+    // --surface-2 (NOT --surface), a 1px --border-strong ring, radius 23px and a
+    // 0 12px 32px #00000090 shadow.  z-index:30, so it paints over the board.
     if root.color-pop-open:
         Rectangle {
             width: 100%;
             height: 100%;
             background: transparent;
             TouchArea { clicked => { root.color-pop-open = false; } }
-            Rectangle {
-                x: max(8px, parent.width - 250px);
-                y: 76px;
-                width: 232px;
-                background: Theme.surface;
-                border-radius: 23px;
-                border-width: 1px;
-                border-color: Theme.border-strong;
-                drop-shadow-blur: 32px;
-                drop-shadow-offset-y: 12px;
-                drop-shadow-color: #00000090;
-                VerticalLayout {
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 6px;
+            if Theme.web-exact:
+                Rectangle {
+                    x: 140px;
+                    y: 54px;
+                    width: 326px;
+                    height: 44px;
+                    background: Theme.surface-2;
+                    border-radius: 23px;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-blur: 32px;
+                    drop-shadow-offset-y: 12px;
+                    drop-shadow-color: #00000090;
                     HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
                         spacing: 6px;
-                        for idx[i] in [0, 1, 2, 3, 4, 5]:
+                        for idx[i] in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]:
                             Rectangle {
                                 width: 20px;
                                 height: 28px;
                                 border-radius: 6px;
-                                background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
+                                background: Theme.note-color(idx);
                                 swTa1 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
+                                // Web .color-pop .sw:hover { transform:scale(1.15) }
+                                // with a .12s transition: 20x28 -> 23x32 about the
+                                // centre, which is what the -1.5px / -2px offsets do.
                                 Rectangle {
                                     width: swTa1.has-hover ? 23px : 20px;
                                     height: swTa1.has-hover ? 32px : 28px;
                                     x: swTa1.has-hover ? -1.5px : 0px;
                                     y: swTa1.has-hover ? -2px : 0px;
                                     border-radius: 6px;
-                                    background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
-                                    border-width: 1.5px;
-                                    border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                    animate width, height, x, y { duration: 120ms; }
-                                }
-                            }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for idx[i] in [6, 7, 8, 9, 10, 11]:
-                            Rectangle {
-                                width: 20px;
-                                height: 28px;
-                                border-radius: 6px;
-                                background: Theme.note-color(idx);
-                                swTa2 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
-                                Rectangle {
-                                    width: swTa2.has-hover ? 23px : 20px;
-                                    height: swTa2.has-hover ? 32px : 28px;
-                                    x: swTa2.has-hover ? -1.5px : 0px;
-                                    y: swTa2.has-hover ? -2px : 0px;
-                                    border-radius: 6px;
                                     background: Theme.note-color(idx);
                                     border-width: 1.5px;
+                                    // Web .sw.on { border-color:var(--text) };
+                                    // every other swatch keeps a transparent ring.
                                     border-color: root.current-color-index == idx ? Theme.text : transparent;
                                     animate width, height, x, y { duration: 120ms; }
                                 }
                             }
                     }
                 }
+            // The native layouts keep their own centred two-row popover.
+            if !Theme.web-exact:
+                Rectangle {
+                    x: max(8px, parent.width - 250px);
+                    y: 76px;
+                    width: 232px;
+                    background: Theme.surface;
+                    border-radius: 23px;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-blur: 32px;
+                    drop-shadow-offset-y: 12px;
+                    drop-shadow-color: #00000090;
+                    VerticalLayout {
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for idx[i] in [0, 1, 2, 3, 4, 5]:
+                                Rectangle {
+                                    width: 20px;
+                                    height: 28px;
+                                    border-radius: 6px;
+                                    background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
+                                    swTa2 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
+                                    Rectangle {
+                                        width: swTa2.has-hover ? 23px : 20px;
+                                        height: swTa2.has-hover ? 32px : 28px;
+                                        x: swTa2.has-hover ? -1.5px : 0px;
+                                        y: swTa2.has-hover ? -2px : 0px;
+                                        border-radius: 6px;
+                                        background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
+                                        border-width: 1.5px;
+                                        border-color: root.current-color-index == idx ? Theme.text : transparent;
+                                        animate width, height, x, y { duration: 120ms; }
+                                    }
+                                }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for idx[i] in [6, 7, 8, 9, 10, 11]:
+                                Rectangle {
+                                    width: 20px;
+                                    height: 28px;
+                                    border-radius: 6px;
+                                    background: Theme.note-color(idx);
+                                    swTa3 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
+                                    Rectangle {
+                                        width: swTa3.has-hover ? 23px : 20px;
+                                        height: swTa3.has-hover ? 32px : 28px;
+                                        x: swTa3.has-hover ? -1.5px : 0px;
+                                        y: swTa3.has-hover ? -2px : 0px;
+                                        border-radius: 6px;
+                                        background: Theme.note-color(idx);
+                                        border-width: 1.5px;
+                                        border-color: root.current-color-index == idx ? Theme.text : transparent;
+                                        animate width, height, x, y { duration: 120ms; }
+                                    }
+                                }
+                        }
+                    }
+                }
             }
-        }
 
     // NOTE: in-editor color/folder popovers were removed: they were dead UI
     // (nothing ever set the open flags); color + folder live in the More

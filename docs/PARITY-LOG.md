@@ -338,8 +338,12 @@ overshot (50x61). Fitting the two measured points gives 55.9px, plus the card's 
 trimmed 1.6px (with the spacer under the logo grown by the same amount so the h1 and
 everything below keep their position) because the glyph is centred in its box on both sides
 and Slint needs a taller box for the same ink. Now 48x59 vs the web's 49x60, the vertical
-extent matching to 1px. The empty-editor illustration takes the same 80/75 correction, and
-the web's `.empty-editor` svg colour is `currentColor` = --text-dim, not --text-faint.
+extent matching to 1px. The empty-editor illustration takes the same 80/75 correction.
+**CORRECTION (v1.1.52):** the sentence that used to follow here - "the web's
+`.empty-editor` svg colour is `currentColor` = --text-dim, not --text-faint" - is
+the opposite of the deployed CSS. `.empty-editor svg` sets `stroke:var(--text-faint)`
+explicitly; only `h3` is `--text-dim`. The native was coded to match the wrong claim and
+drew the ghost in `#9aa0a6` for six versions. See §17.1.
 
 ### 5. Verified states (mean / %px>12, dx=dy=0)
 
@@ -806,6 +810,89 @@ release notes.exe 11.89 MB and VM release notes 17.53 MB, both under the 20 MB
 limit. SUITE_DISABLE_NOTES gating untouched. The live `:8760` service was only
 read.
 The live `:8760` service was only read.
+
+### 17.1 The empty-editor ghost was the wrong colour for six versions, and the log is what said so (v1.1.52)
+
+Independent verifier J re-derived every v1.1.51 number from scratch and reproduced all
+five improvements exactly - board **1.443**, pinned **1.073**, card hover **1.450**,
+toggled **1.116** (dx=0 dy=1), editor **1.860**, plus the four frames that should not
+have moved. It then went looking for anything still *wrong*, as opposed to merely
+anti-aliased, and found one thing, on the board's worst element.
+
+**The claim it refuted was written in this log.** v1.1.40 records that the web's
+`.empty-editor` svg colour is `currentColor` = --text-dim. The deployed CSS says the
+opposite, twice over:
+
+```css
+.empty-editor        { … color:var(--text-dim); }      /* inherited by the h3 only */
+.empty-editor svg    { … stroke:var(--text-faint); … } /* the ghost glyph */
+.empty-editor h3     { … color:var(--text-dim); }
+.empty-editor p      { … color:var(--text-faint); }
+```
+
+`--text-faint` is `#6f747b`. The native hardcoded `Theme.text-dim` (`#9aa0a6`) for the
+glyph in both places it is drawn - `notes.slint:981` (the compact empty state) and
+`notes.slint:1413` (the wide board with no note selected) - so the largest single glyph
+on the board has been 43/255 too bright since v1.1.40.
+
+Measured, before the fix, on the icon band alone (device x 1150..1215, y 378..457):
+
+| | web | native |
+|---|---|---|
+| icon ink bbox | x 1151..1215, y 380..459 (65x80) | x 1150..1215, y 378..457 (66x80) |
+| ink pixels | 1 822, max channel 123 (`#6f747b`) | 1 980, max channel 166 (`#9aa0a6`) |
+| px exactly `#6f747b` | 1 364 | **9** |
+| px exactly `#9aa0a6` | 0 | **1 472** |
+
+**The size was never wrong** - both bboxes agree to 1 px - so the 74.7px `preferred-width`
+and the derived `5.29px` stroke (1.7 viewBox units at that size) are correct and are
+untouched. This was a colour-token bug and nothing else, which is why it survived six
+versions of otherwise-exact work on that very glyph.
+
+`Theme.text-faint` for the glyph, `Theme.text-dim` for the h3, `Theme.text-faint` for the
+`p`, all three now as the CSS has them. Every surface that carries the empty editor moved:
+
+| surface | v1.1.51 | v1.1.52 |
+|---|---|---|
+| board (all notes) | 1.443 / 2.686 | **1.390 / 2.594** |
+| pinned | 1.073 / 2.002 | **1.021 / 1.910** |
+| favorites | 0.878 / 1.740 | **0.825 / 1.648** |
+| archive | 0.871 / 1.734 | **0.819 / 1.643** |
+| trash | 0.873 / 1.723 | **0.821 / 1.632** |
+| card hover | 1.450 / 2.736 | **1.398 / 2.644** |
+| sidebar toggled | 1.116 / 2.457 | **1.063 / 2.375** (dx=0 dy=1) |
+| compact 900px | 0.612 / 1.041 | **0.509 / 0.844** |
+
+Compact gains the most in relative terms (0.612 -> 0.509, a 17% cut) because the ghost is
+a much larger fraction of a 1125x635 frame; the board's gain is modest because the ghost
+is a small part of a 1536x865 frame that is otherwise already dominated by glyph AA. The
+four frames with no empty editor - login gate 0.994/0.865, wrong password 1.034/0.902,
+lock re-gate 0.997/0.867 and, as the editor's ghost never appears, the editor frame at
+1.860/3.393 - are bit-for-bit unchanged, which is what changing one glyph's ink on one
+component must do.
+
+Rounds 251, 252 and 253 are byte-identical to each other on all five views; the login
+sequence logged `pass_len=11 ok=true`, so all four login states captured cleanly.
+
+### 17.2 The native catches the live service, and what that costs
+
+In the same session, a web capture script of mine clicked the deployed app's `+` button to
+photograph the new-note state. That button POSTs. The result: one extra note,
+`24dc050e-7365-4420-a6c5-6a4d3bdff63b`, empty title, stamped 2026-12-08T04:27:58Z, and the
+deployed board went from three notes to four - which silently re-sorted the grid
+(`pinned desc, updated_at desc` moves the new note to slot 1) and contaminated every web
+reference captured afterwards. Verifier J hit the same wall mid-session and correctly
+diagnosed it as a ground-truth change rather than a native fault, because its own scripts
+only GET.
+
+Remediated the same hour with a single DELETE of that one id and nothing else; the three
+fixture rows came back with their original ids and timestamps (`1e46565b…` "Welcome to
+Notes", `4ef2ad2d…` "Meeting notes", `163b0522…` "Shopping list", all still pinned to
+2026-12-02T07:39:25Z, so `relTime()` still reads "2 Dec 2026"). Verified by GET before and
+after: 4 -> 3. **The lesson is recorded because the rule was never in doubt, only my
+discipline:** a click on the deployed app is a write, so any web-side script that needs a
+state the `+` button produces has to either be dropped or accept the mutation. The
+`newnote` step is removed from the harness.
 The live `:8760` service was only read.
 The live `:8760` service was only read.
 The live `:8760` service was only read (the login POST the capture harness
