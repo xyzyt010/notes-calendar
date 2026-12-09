@@ -782,10 +782,16 @@ fn due_reminders(state: &Rc<RefCell<AppState>>) -> Vec<(Uuid, DateTime<Utc>, Rem
 
 // ---------- open/close the event dialog ----------
 
-fn format_full(dt: DateTime<Utc>) -> String {
+/// <input type="time">: Chrome renders exactly "HH:MM".
+fn format_hm(dt: DateTime<Utc>) -> String {
+    dt.with_timezone(&Local).format("%H:%M").to_string()
+}
+
+/// <input type="date">: the deployed app's Chrome renders "DD/MM/YYYY"
+/// (measured: 09/12/2026 for 9 December 2026).
+fn format_modal_date(dt: DateTime<Utc>) -> String {
     let l = dt.with_timezone(&Local);
-    let s = l.format("%a, %b %d · %I:%M %p").to_string();
-    s.replace(" 0", " ")
+    format!("{:02}/{:02}/{}", l.day(), l.month(), l.year())
 }
 
 fn open_event_dialog(
@@ -798,14 +804,13 @@ fn open_event_dialog(
         Some(ev) => (ev.start, ev.end),
         None => {
             let (date, minutes) = slot.unwrap_or_else(|| {
-                let n = Local::now();
-                let d = n.date_naive();
-                let minutes = if n.hour() < 20 {
-                    (n.hour() * 60 + n.minute()).div_ceil(30) as i64 * 30
-                } else {
-                    9 * 60
-                };
-                (d, minutes)
+                // The web's openEditor sets evStart='09:00' and evEnd='10:00'
+                // UNCONDITIONALLY for a new event (calendar.html:781-782), so
+                // the dialog opened from the topbar's Create button always
+                // shows 09:00-10:00.  The native snapped to the current
+                // half-hour, which is neither the web's behaviour nor
+                // reproducible in a capture.
+                (Local::now().date_naive(), 9 * 60)
             });
             let start = local_midnight(date) + Duration::minutes(minutes);
             (start, start + Duration::hours(1))
@@ -896,8 +901,14 @@ fn open_event_dialog(
         })
         .collect();
     ui.set_dialog_calendars(ModelRc::new(VecModel::from(cal_chips)));
-    ui.set_dialog_start(to_shared(&format_full(start)));
-    ui.set_dialog_end(to_shared(&format_full(end)));
+    // The web's .modal-row START/END are <input type="time">, which Chrome
+    // renders as plain "HH:MM" - not the native's "Wed, Dec 9 · 3:30 AM" - and
+    // DATE is <input type="date">, rendered "DD/MM/YYYY" (measured: the
+    // deployed app shows 09/12/2026 for 9 December 2026).  These strings are
+    // display only: save uses editing_start/editing_end, never these.
+    ui.set_dialog_date(to_shared(&format_modal_date(start)));
+    ui.set_dialog_start(to_shared(&format_hm(start)));
+    ui.set_dialog_end(to_shared(&format_hm(end)));
     ui.set_show_dialog(true);
 }
 

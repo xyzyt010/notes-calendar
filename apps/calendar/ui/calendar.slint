@@ -4,10 +4,13 @@
 
 import { Theme } from "../../shared-ui/theme.slint";
 import {
-    IconGhost, IconMenu, IconPlus, IconChevronLeft, IconChevronRight, IconCheck,
+    IconGhost, IconMenu, IconChevronLeft, IconChevronRight, IconCheck,
     IconCalendarDays, IconBell, IconMapPin, IconX, IconTrash, IconMoon, IconSun, IconSettings,
 } from "../../shared-ui/icons.slint";
-import { WebIconLogout } from "../../shared-ui/web-icons.slint";
+import {
+    WebIconLogout, WebIconMenu, WebIconCalendarDays, WebIconCalendarPlus, WebIconCheck,
+    WebIconChevronLeft, WebIconChevronRight,
+} from "../../shared-ui/web-icons.slint";
 import {
     IconButton, TextButton, SidebarRow, Divider, Toast, ConfirmDialog,
 } from "../../shared-ui/components.slint";
@@ -46,6 +49,10 @@ component SwitcherButton inherits Rectangle {
             font-weight: root.selected ? 700 : 500;
             color: root.selected ? Theme.accent : Theme.text-dim;
             horizontal-alignment: center;
+            // web .sw-btn { transition:background .13s, color .13s } - the
+            // label colour is part of the transition, so without this it
+            // snapped while the pill behind it cross-faded.
+            animate color { duration: 130ms; easing: ease-out; }
         }
     }
 }
@@ -58,6 +65,13 @@ export component MainWindow inherits Window {
     preferred-height: 600px;
 
     in-out property <length> debug-width: root.width;
+    // This app exists to reproduce the deployed web app, so its shared-component
+    // metrics ARE the web's: .iconbtn is a 50% circle, its hover is
+    // var(--surface-2), and every glyph is var(--text-dim) #9aa0a6.  Those are
+    // precisely what Theme.web-exact switches, and only the notes app used to
+    // set it (notes.slint:475, on layout-style == 6) - so every calendar icon
+    // button was a rounded square of the wrong hue with the wrong hover fill.
+    init => { Theme.web-exact = true; }
     in-out property <bool> dark: true;
     in-out property <bool> sidebar-open: true;
     in-out property <int> view: 2;                    // 0 day · 1 week · 2 month · 3 year
@@ -88,6 +102,8 @@ export component MainWindow inherits Window {
     in-out property <bool> show-dialog: false;
     in-out property <bool> dialog-editing: false;
     in-out property <string> dialog-title;
+    /// The web's .modal-row DATE shows <input type="date> as "DD/MM/YYYY".
+    in-out property <string> dialog-date;
     in-out property <string> dialog-start;
     in-out property <string> dialog-end;
     in-out property <string> dialog-location;
@@ -200,19 +216,26 @@ export component MainWindow inherits Window {
                         hamburgerBtn := IconButton {
                             size: 40px;
                             clicked => { root.toggle-sidebar(); }
-                            IconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // calendar.html:196 - three 16-unit strokes at
+                            // y 7/12/17, width 2, round caps.  The Material
+                            // IconMenu is three FILLED 18x2 bars at y 6-8/11-13/
+                            // 16-18: different length, ends and weight.
+                            WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
                         }
-                        // .logo: 26px accent glyph, 9px gap, "Calendar" 20px/600
+                        // .logo: 25px accent glyph, 9px gap, "Calendar" 19px/600
+                        // (calendar.html:41-43).  The native used the notes
+                        // app's 26/20 - those are notes.html:43-44's numbers,
+                        // and the two apps share neither.
                         HorizontalLayout {
                             spacing: 9px;
                             padding-left: 8px;
                             padding-right: 8px;
                             VerticalLayout {
                                 alignment: center;
-                                HorizontalLayout { alignment: center; IconCalendarDays { stroke-color: Theme.accent; preferred-width: 26px; preferred-height: 26px; } } }
+                                HorizontalLayout { alignment: center; WebIconCalendarDays { stroke-color: Theme.accent; preferred-width: 25px; preferred-height: 25px; } } }
                             Text {
                                 text: "Calendar";
-                                font-size: 20px;
+                                font-size: 19px;
                                 font-weight: 600;
                                 // web .logo span letter-spacing -0.2px
                                 letter-spacing: -0.2px;
@@ -230,7 +253,9 @@ export component MainWindow inherits Window {
                                 height: 34px;
                                 y: 3px;
                                 border-radius: 17px;
-                                background: Theme.surface-2;
+                                // web .today-btn:hover { background:var(--surface-3) }
+                                background: todayTouch.has-hover ? Theme.surface-3 : Theme.surface-2;
+                                animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                                 todayTouch := TouchArea { mouse-cursor: pointer; clicked => { root.today(); } }
                                 VerticalLayout { alignment: center; Text { text: "Today"; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-alignment: center; } }
                             }
@@ -290,12 +315,16 @@ export component MainWindow inherits Window {
                                 height: 38px;
                                 y: 1px;
                                 border-radius: 19px;
-                                background: Theme.accent;
+                                // web .create-btn:hover { filter:brightness(1.08) }
+                                // over .13s - the notes app emulates the same rule
+                                // for .newbtn with #bcdbff; the calendar button was flat.
+                                background: newTouch.has-hover ? #bcdbff : Theme.accent;
+                                animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                                 newTouch := TouchArea { mouse-cursor: pointer; clicked => { root.new-event(); } }
                                 HorizontalLayout {
                                     alignment: center;
                                     spacing: 7px;
-                                    IconPlus { stroke-color: Theme.on-accent; preferred-width: 15px; preferred-height: 15px; }
+                                    WebIconCalendarPlus { stroke-color: Theme.on-accent; preferred-width: 17px; preferred-height: 17px; }
                                     Text { text: "Create"; font-size: 13px; font-weight: 700; color: Theme.on-accent; vertical-alignment: center; }
                                 }
                             }
@@ -310,8 +339,18 @@ export component MainWindow inherits Window {
                 }
             }
             // ============ MAIN ROW ============
+            // vertical-stretch is load-bearing: a HorizontalLayout dropped in a
+            // VerticalLayout takes its PREFERRED height (the taller of the
+            // sidebar's and the pane's), so the pane's height came out as
+            // whatever the current view happened to prefer - which is why the
+            // month view looked right (its preferred height is close to the
+            // web's 572 CSS px) and the year view was compressed into the top
+            // 70% of the pane (its 3 rows prefer only ~408 logical px).
+            // Stretching makes the pane the full 601.2 logical px, which is
+            // what the web's flex column gives it.
             HorizontalLayout {
                 spacing: 0px;
+                vertical-stretch: 1;
 
                 // ---- Sidebar ----
                 if root.sidebar-open:
@@ -346,8 +385,8 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
                                         }
-                                        IconButton { size: 26px; clicked => { root.mini-month-nav(-1); } IconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 15px; preferred-height: 15px; } }
-                                        IconButton { size: 26px; clicked => { root.mini-month-nav(1); } IconChevronRight { stroke-color: Theme.text-dim; preferred-width: 15px; preferred-height: 15px; } }
+                                        IconButton { size: 26px; clicked => { root.mini-month-nav(-1); } WebIconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
+                                        IconButton { size: 26px; clicked => { root.mini-month-nav(1); } WebIconChevronRight { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
                                     }
                                     // weekday header (web .mini-wd: margin 2px 0 2px, single letters)
                                     HorizontalLayout {
@@ -427,7 +466,7 @@ export component MainWindow inherits Window {
                                             border-width: 1.5px;
                                             border-color: cal.visible ? Theme.accent : Theme.border-strong;
                                             if cal.visible:
-                                                VerticalLayout { alignment: center; HorizontalLayout { alignment: center; IconCheck { stroke-color: Theme.on-accent; preferred-width: 11px; preferred-height: 11px; } } }
+                                                VerticalLayout { alignment: center; HorizontalLayout { alignment: center; WebIconCheck { stroke-color: Theme.on-accent; preferred-width: 11px; preferred-height: 11px; } } }
                                         }
                                         Rectangle { width: 8px; height: 8px; border-radius: 4px; background: cal.color; y: 12px; }
                                         Text { text: cal.name; font-size: 12.5px; color: cal.visible ? Theme.text : Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
@@ -481,8 +520,8 @@ export component MainWindow inherits Window {
                                 padding-left: 6px;
                                 padding-top: 6px;
                                 Text {
-                                    text: "Local-first · Private";
-                                    font-size: 10px;
+                                    text: "Local-first · Private · All your calendars";
+                                    font-size: 10.5px;
                                     color: Theme.text-faint;
                                 }
                             }
@@ -493,12 +532,18 @@ export component MainWindow inherits Window {
                     Rectangle { width: 1px; background: Theme.border; }
 
                 // ============ SCOPE VIEWS ============
+                // vertical-stretch matters: without it the pane only takes the
+                // view's preferred height, so a view whose grid is shorter than
+                // the pane (the year's 3 rows) never gets the extra space to
+                // distribute and renders compressed into the top of the pane.
                 Rectangle {
                     horizontal-stretch: 1;
+                    vertical-stretch: 1;
                     background: Theme.bg;
 
                     if root.view == 0:
                         TimelineView {
+                            vertical-stretch: 1;
                             columns: root.day-columns;
                             all-day: root.all-day;
                             week-mode: false;
@@ -508,6 +553,7 @@ export component MainWindow inherits Window {
                         }
                     if root.view == 1:
                         TimelineView {
+                            vertical-stretch: 1;
                             columns: root.week-columns;
                             all-day: root.all-day;
                             week-mode: true;
@@ -517,6 +563,11 @@ export component MainWindow inherits Window {
                         }
                     if root.view == 2:
                         MonthView {
+                            // vertical-stretch: a Rectangle inside a Rectangle takes
+                            // its preferred height, which for the month grid happened
+                            // to land within 5 logical px of the web's 572 CSS px by
+                            // luck.  Stretching pins it to the pane, not the content.
+                            vertical-stretch: 1;
                             cells: root.month-cells;
                             compact: root.width < 760px;
                             cell-clicked(i) => { root.month-cell-clicked(i); }
@@ -524,6 +575,18 @@ export component MainWindow inherits Window {
                         }
                     if root.view == 3:
                         YearView {
+                            // A definite height, not a stretched one: the year grid
+                            // needs to be 3 equal rows filling the pane, and every
+                            // stretch-based route turned out to be a no-op (the view
+                            // is a Rectangle inside a Rectangle, so its height is its
+                            // content's preferred height, and `height: root.height`
+                            // inside it is a cycle Slint breaks by falling back to
+                            // that preferred size).  The window's logical height is
+                            // definite, and the topbar (64) + statusbar (26) are the
+                            // only other children of the root column, so the pane is
+                            // exactly this tall - the same 601.2 logical px the web's
+                            // flex column gives .content.
+                            height: root.height - 64px - 26px;
                             months: root.year-months;
                             current-month: root.current-month;
                             month-clicked(i) => { root.month-clicked(i); }
@@ -549,7 +612,7 @@ export component MainWindow inherits Window {
                         padding-right: 16px;
                         spacing: 8px;
                         Text {
-                            text: "Local-first · Private";
+                            text: "Local-first · Private · All your calendars";
                             font-size: 10.5px;
                             color: Theme.text-faint;
                             vertical-alignment: center;
@@ -602,6 +665,7 @@ export component MainWindow inherits Window {
             EventDialog {
                 editing: root.dialog-editing;
                 title <=> root.dialog-title;
+                    date-label <=> root.dialog-date;
                 start-time <=> root.dialog-start;
                 end-time <=> root.dialog-end;
                 location <=> root.dialog-location;

@@ -1,10 +1,41 @@
-// Event editor dialog — create & edit events with reminders and recurrence.
+// Event editor dialog - the web's .modal-card, row for row.
+//
+// The deployed app's markup (suite-web/static/calendar.html):
+//   .modal (inset 0, #00000099, flex centred) > .modal-card
+//     .modal-head        h2 16/600 + .modal-close (34 circle, 16 X, #9aa0a6)
+//     input.modal-title  21/600, 4px 0 pad, 1px --border rule, mb 14
+//     .modal-row DATE      label 70px + input[type=date]
+//     .modal-row START     label 70px + input[type=time] (clock glyph)
+//     .modal-row END       label 70px + input[type=time] (clock glyph)
+//     .modal-row ALL DAY   label 70px + checkbox 18x18
+//     .modal-row CALENDAR  label 70px + select
+//     .modal-row COLOR     label 70px + .swatches (7 x 24, gap 8, .on ring #e8eaed)
+//     .modal-row LOCATION  label 70px + input
+//     .modal-row NOTES     label 70px + input
+//     .modal-actions       [Delete] .spacer Cancel Create
+//   .modal-card { width:500px; padding:22px 24px 18px; background:var(--surface);
+//                 border:1px solid var(--border-strong); border-radius:16px;
+//                 box-shadow:0 30px 80px #00000090 }
+//   .modal-row { padding:7px 0; gap:10px }
+//   .modal-row label { width:70px; font:10.5px/700 ls .8px; color:var(--text-faint) }
+//   .modal-row input,.modal-row select { flex:1; height:36px; background:var(--surface-2);
+//                 border:1px solid transparent; border-radius:12px; padding:0 12px; font-size:13px }
+//   .btn { height:38px; padding:0 18px; border-radius:12px; font-size:13px; font-weight:600 }
+//   .btn-ghost { background:var(--surface-2) } .btn-primary { background:var(--accent);
+//                 color:var(--on-accent); font-weight:700 } .btn-danger { background:#f2b8b5; color:#4c0100 }
+//
+// The app sets SLINT_SCALE_FACTOR=1.25, so here 1 logical px == 1 CSS px and every
+// number below is literally the web's number - not a re-derivation.
+//
+// The native-only extras (reminders, recurrence) are real, stored features, so
+// they are kept rather than deleted, but they sit behind `web-metrics: false`
+// because the web has no such rows.  Measured against the deployed app the
+// web-metrics rows are what must paint.
 
 import { Theme } from "../../shared-ui/theme.slint";
 import {
-    IconClock, IconMapPin, IconRepeat, IconBell, IconCalendarDays, IconTrash, IconX, IconCheck,
-} from "../../shared-ui/icons.slint";
-import { IconButton, TextButton, Input } from "../../shared-ui/components.slint";
+    WebIconX, WebIconCalendarDays, WebIconClock, WebIconChevronDown, WebIconCheck,
+} from "../../shared-ui/web-icons.slint";
 import { CalendarChip } from "models.slint";
 
 export struct ReminderOption {
@@ -18,145 +49,258 @@ export struct EventColor {
     on: bool,
 }
 
+// ---------- .modal-row's control: .modal-row input / select ----------
+// Chrome's own picker chrome: input[type=date] shows a calendar glyph,
+// input[type=time] a clock, select a chevron-down - all --text-faint, at the
+// right edge of the control.
+component Field inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder: "";
+    /// A select is not editable: it shows the chosen label and a chevron.
+    in property <bool> read-only: false;
+    /// 0 none, 1 calendar, 2 clock, 3 chevron.
+    in property <int> glyph: 0;
 
-// Small repeat chip
-component RepeatChip inherits Rectangle {
+    height: 36px;
+    horizontal-stretch: 1;
+    border-radius: 12px;
+    // web: background var(--surface-2); border 1px transparent (accent on focus)
+    background: Theme.surface-2;
+
+    ti := TextInput {
+        x: 12px;
+        width: parent.width - 24px - (root.glyph == 0 ? 0px : 22px);
+        height: parent.height;
+        read-only: root.read-only;
+        font-size: 13px;
+        color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        selection-background-color: Theme.accent-soft;
+        selection-foreground-color: Theme.text;
+    }
+
+    // focus ring: the web paints border-color var(--accent) on :focus
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: ti.has-focus ? Theme.accent : transparent;
+    }
+
+    Text {
+        visible: ti.text == "";
+        x: 12px;
+        width: ti.width;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: 13px;
+        color: Theme.text-faint;
+        vertical-alignment: center;
+        wrap: no-wrap;
+    }
+
+    if root.glyph == 1:
+        WebIconCalendarDays {
+            x: parent.width - 27px;
+            y: (parent.height - self.height) / 2;
+            width: 15px;
+            height: 15px;
+            stroke-color: Theme.text-faint;
+        }
+    if root.glyph == 2:
+        WebIconClock {
+            x: parent.width - 27px;
+            y: (parent.height - self.height) / 2;
+            width: 15px;
+            height: 15px;
+            stroke-color: Theme.text-faint;
+        }
+    if root.glyph == 3:
+        WebIconChevronDown {
+            x: parent.width - 27px;
+            y: (parent.height - self.height) / 2;
+            width: 15px;
+            height: 15px;
+            stroke-color: Theme.text-faint;
+        }
+}
+
+// ---------- .modal-row's label ----------
+component RowLabel inherits Text {
+    text: root.label;
     in property <string> label;
-    in-out property <bool> selected: false;
+    width: 70px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: Theme.text-faint;
+    vertical-alignment: center;
+    wrap: no-wrap;
+    overflow: elide;
+}
+
+// ---------- .modal-close ----------
+component CloseButton inherits Rectangle {
     callback clicked();
-
-    height: 30px;
-    horizontal-stretch: 0;
-    border-radius: 15px;
-    background: root.selected ? Theme.accent-soft : Theme.surface-2;
-    border-width: 1px;
-    border-color: root.selected ? Theme.accent : transparent;
-
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: ta.has-hover ? Theme.surface-2 : transparent;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    VerticalLayout {
+    HorizontalLayout {
         alignment: center;
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: root.label;
-            font-size: 11.5px;
-            font-weight: root.selected ? 700 : 500;
-            color: root.selected ? Theme.accent : Theme.text-dim;
-            horizontal-alignment: center;
+        // calendar.html:259 + :151 - two 12-unit strokes, width 2, round caps,
+        // stroke var(--text-dim).  The Material IconX is a FILLED cross whose
+        // arms are 2 units wide, and it sets stroke:transparent so any
+        // stroke-width passed to it is inert.
+        WebIconX {
+            width: 16px;
+            height: 16px;
+            stroke-color: Theme.text-dim;
         }
     }
 }
 
-// Small reminder chip
-component ReminderChip inherits Rectangle {
+// ---------- .btn ----------
+// calendar.html:158-162 declares NO :hover rule for .btn, .btn-ghost,
+// .btn-primary or .btn-danger - these buttons are flat until clicked.  The
+// native gave them tints (including a #bcdbff primary that is .newbtn's rule,
+// not this button's), which the web never paints.
+component ModalBtn inherits Rectangle {
     in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> ghost: false;
+    callback clicked();
+    height: 38px;
+    horizontal-stretch: 0;
+    border-radius: 12px;
+    background: root.primary ? Theme.accent
+        : root.danger ? #f2b8b5
+        : Theme.surface-2;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 18px;
+        padding-right: 18px;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.primary ? 700 : 600;
+            color: root.primary ? Theme.on-accent : (root.danger ? #4c0100 : Theme.text);
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+    }
+}
+
+// ---------- .swatch ----------
+component Swatch inherits Rectangle {
+    in property <color> fill;
     in property <bool> on: false;
     callback clicked();
-
-    height: 28px;
-    horizontal-stretch: 0;
-    border-radius: 14px;
-    background: root.on ? Theme.accent-soft : Theme.surface-2;
-    border-width: 1px;
-    border-color: root.on ? Theme.accent : transparent;
-
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.fill;
+    // web: border 2px transparent, .swatch.on -> border-color var(--text)
+    border-width: 2px;
+    border-color: root.on ? Theme.text : transparent;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    VerticalLayout {
-        alignment: center;
-        padding-left: 10px;
-        padding-right: 10px;
-        Text {
-            text: root.label;
-            font-size: 11.5px;
-            font-weight: 600;
-            color: root.on ? Theme.accent : Theme.text-dim;
-            horizontal-alignment: center;
-        }
-    }
-}
-
-// Flexible reminder chip grid (wraps)
-component FlexibleGrid inherits VerticalLayout {
-    in property <[ReminderOption]> model: [];
-    callback clicked(int);
-
-    spacing: 6px;
-
-    HorizontalLayout { spacing: 6px; for opt[i] in root.model: ReminderChip { label: opt.label; on: opt.on; clicked => { root.clicked(i); } } }
 }
 
 export component EventDialog inherits Rectangle {
     in property <bool> editing: false;
     in-out property <string> title;
-    in-out property <string> start-time;     // "Nov 11, 3:30 PM"
-    in-out property <string> end-time;
+    /// "09/12/2026" - the web's input[type=date] renders DD/MM/YYYY.
+    in-out property <string> date-label;
+    in-out property <string> start-time;   // "09:00"
+    in-out property <string> end-time;      // "10:00"
+    in-out property <bool> all-day: false;
     in-out property <string> location;
     in-out property <string> notes;
-    in-out property <bool> all-day: false;
-    in-out property <int> recurrence-index: 0;      // 0 None 1 Daily 2 Weekly 3 Monthly 4 Yearly 5 Weekdays
-    in-out property <[ReminderOption]> reminders: [];
     in-out property <[EventColor]> colors: [];
-    in-out property <[CalendarChip]> calendars: [];
     in-out property <int> selected-calendar: 0;
+    in property <[CalendarChip]> calendars: [];
+    in-out property <[ReminderOption]> reminders: [];
+    in-out property <int> recurrence-index: 0;
+
+    /// false = append the native-only reminder/recurrence rows below the web's.
+    in property <bool> web-metrics: true;
 
     callback saved();
     callback cancelled();
     callback deleted();
-    callback reminder-toggled(int);
     callback color-picked(int);
     callback calendar-picked(int);
+    callback reminder-toggled(int);
     callback recurrence-picked(int);
 
     width: 100%;
     height: 100%;
 
+    // ---------- .modal: the scrim ----------
     Rectangle {
         width: 100%;
         height: 100%;
-        background: Theme.scrim;
+        background: #00000099;
         TouchArea { clicked => { root.cancelled(); } }
     }
 
+    // ---------- .modal-card ----------
     card := Rectangle {
-        width: min(520px, parent.width - 40px);
+        // web: width 500px, max-width 92vw, max-height 92vh, centred both ways
+        width: min(500px, parent.width * 0.92);
+        height: min(layout.preferred-height, parent.height * 0.92);
         x: (parent.width - self.width) / 2;
-        y: max(20px, (parent.height - self.height) / 2 - 40px);
-        height: layout.preferred-height;
-        border-radius: Theme.r-lg;
+        y: (parent.height - self.height) / 2;
+        border-radius: 16px;
         background: Theme.surface;
         border-width: 1px;
         border-color: Theme.border-strong;
-        drop-shadow-blur: 36px;
-        drop-shadow-color: #00000066;
+        drop-shadow-offset-y: 30px;
+        drop-shadow-blur: 80px;
+        drop-shadow-color: #00000090;
+        clip: true;
 
         layout := VerticalLayout {
-            padding: 24px;
-            spacing: 14px;
+            // web .modal-card padding: 22px 24px 18px
+            padding-top: 22px;
+            padding-bottom: 18px;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 0px;
 
-            // ===== Header =====
+            // ---------- .modal-head ----------
             HorizontalLayout {
+                height: 34px;                    // the close button sets the row height
                 Text {
                     text: root.editing ? "Edit event" : "New event";
-                    font-size: 17px;
-                    font-weight: 700;
+                    font-size: 16px;
+                    font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                    wrap: no-wrap;
+                    overflow: elide;
                 }
-                IconButton { size: 32px; clicked => { root.cancelled(); } IconX { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
+                CloseButton { clicked => { root.cancelled(); } }
             }
+            // web .modal-head { margin-bottom:14px } - Slint layouts have no margins
+            Rectangle { height: 14px; }
 
-            // ===== Title =====
-            titleArea := Rectangle {
-                height: 42px;
-                titleInput := TextInput {
+            // ---------- input.modal-title ----------
+            Rectangle {
+                height: 34px;                    // 21px font + 4px 0 padding + 1px rule
+                ti := TextInput {
                     width: 100%;
                     height: 100%;
                     single-line: true;
                     font-size: 21px;
                     font-weight: 600;
                     color: Theme.text;
-                    vertical-alignment: center;
                     selection-background-color: Theme.accent-soft;
                     selection-foreground-color: Theme.text;
                     text <=> root.title;
@@ -165,139 +309,215 @@ export component EventDialog inherits Rectangle {
                         reject
                     }
                 }
-                if root.title == "":
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        vertical-alignment: center;
-                        text: "Event title";
-                        font-size: 21px;
-                        font-weight: 600;
-                        color: Theme.text-faint;
-                    }
+                Text {
+                    vertical-alignment: center;
+                    visible: ti.text == "";
+                    width: 100%;
+                    height: 100%;
+                    text: "Event title";
+                    font-size: 21px;
+                    font-weight: 600;
+                    color: Theme.text-faint;
+                    wrap: no-wrap;
+                }
+                Rectangle { y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
+            }
+            // web .modal-title { margin-bottom:14px }
+            Rectangle { height: 14px; }
+
+            // ---------- DATE ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "DATE"; }
+                Field {
+                    read-only: true;
+                    text <=> root.date-label;
+                    glyph: 1;
+                }
             }
 
-            // ===== When =====
+            // ---------- START ----------
             HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
                 spacing: 10px;
-                Rectangle { width: 22px; VerticalLayout { alignment: center; IconClock { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } } }
+                RowLabel { label: "START"; }
+                Field {
+                    text <=> root.start-time;
+                    glyph: 2;
+                }
+            }
+
+            // ---------- END ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "END"; }
+                Field {
+                    text <=> root.end-time;
+                    glyph: 2;
+                }
+            }
+
+            // ---------- ALL DAY ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "ALL DAY"; }
+                // web: an 18x18 checkbox with no styling, which Chrome paints as a
+                // white square with a grey hairline (measured 19 device px of
+                // #ffffff inside a 18 CSS px box).
                 VerticalLayout {
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    Text { text: "START"; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; color: Theme.text-faint; }
-                    Text { text: root.start-time; font-size: 13.5px; font-weight: 600; color: Theme.text; }
-                }
-                TextButton {
-                    label: root.all-day ? "All day" : "Timed";
-                    clicked => { root.all-day = !root.all-day; }
-                }
-            }
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; }
-                VerticalLayout {
-                    spacing: 4px;
-                    Text { text: "END"; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; color: Theme.text-faint; }
-                    Text { text: root.end-time; font-size: 13.5px; font-weight: 600; color: Theme.text-dim; }
-                }
-            }
-
-            // ===== Repeat =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; VerticalLayout { alignment: center; IconRepeat { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } } }
-                RepeatChip { label: "None"; selected: root.recurrence-index == 0; clicked => { root.recurrence-picked(0); } }
-                RepeatChip { label: "Daily"; selected: root.recurrence-index == 1; clicked => { root.recurrence-picked(1); } }
-                RepeatChip { label: "Weekly"; selected: root.recurrence-index == 2; clicked => { root.recurrence-picked(2); } }
-                RepeatChip { label: "Monthly"; selected: root.recurrence-index == 3; clicked => { root.recurrence-picked(3); } }
-                RepeatChip { label: "Yearly"; selected: root.recurrence-index == 4; clicked => { root.recurrence-picked(4); } }
-                RepeatChip { label: "Weekdays"; selected: root.recurrence-index == 5; clicked => { root.recurrence-picked(5); } }
-            }
-
-            // ===== Location =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; VerticalLayout { alignment: center; IconMapPin { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } } }
-                Input { horizontal-stretch: 1; placeholder: "Location (optional)"; text <=> root.location; }
-            }
-
-            // ===== Notes =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; }
-                notesArea := Rectangle {
-                    horizontal-stretch: 1;
-                    height: 54px;
-                    notesInput := TextInput {
-                        width: 100%;
-                        height: 100%;
-                        single-line: false;
-                        wrap: word-wrap;
-                        font-size: 13px;
-                        color: Theme.text;
-                        selection-background-color: Theme.accent-soft;
-                        selection-foreground-color: Theme.text;
-                        text <=> root.notes;
+                    alignment: center;
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        horizontal-stretch: 0;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: #767676;
+                        background: #ffffff;
+                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.all-day = !root.all-day; } }
+                        if root.all-day:
+                            // Chrome's default checkbox draws a checkmark, not
+                            // a cross (F12/F27): calendar.html:392's polyline
+                            // is the same drawing the .cal-check uses.
+                            WebIconCheck {
+                                width: 13px;
+                                height: 13px;
+                                x: 2px;
+                                y: 2px;
+                                stroke-color: #131314;
+                            }
                     }
-                    if root.notes == "":
-                        Text {
-                            x: 2px;
-                            width: 100%;
-                            height: 100%;
-                            text: "Notes (optional)";
-                            font-size: 13px;
-                            color: Theme.text-faint;
+                }
+            }
+
+            // ---------- CALENDAR ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "CALENDAR"; }
+                Field {
+                    read-only: true;
+                    text: root.calendars[root.selected-calendar].name;
+                    glyph: 3;
+                }
+            }
+
+            // ---------- COLOR ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "COLOR"; }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for color[i] in root.colors:
+                            Swatch {
+                                fill: color.color;
+                                on: color.on;
+                                clicked => { root.color-picked(i); }
+                            }
+                    }
+                }
+            }
+
+            // ---------- LOCATION ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "LOCATION"; }
+                Field { text <=> root.location; placeholder: "Optional"; }
+            }
+
+            // ---------- NOTES ----------
+            HorizontalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                RowLabel { label: "NOTES"; }
+                Field { text <=> root.notes; placeholder: "Optional"; }
+            }
+
+            // ---------- native-only extras: the web has no such rows ----------
+            if !root.web-metrics:
+                HorizontalLayout {
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    spacing: 10px;
+                    RowLabel { label: "REPEAT"; }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in [0, 1, 2, 3, 4, 5]:
+                                Rectangle {
+                                    height: 26px;
+                                    horizontal-stretch: 0;
+                                    border-radius: 13px;
+                                    background: root.recurrence-index == i ? Theme.accent-soft : Theme.surface-2;
+                                    Text {
+                                        vertical-alignment: center;
+                                        text: ["None", "Daily", "Weekly", "Monthly", "Yearly", "Weekdays"][i];
+                                        font-size: 11.5px;
+                                        color: root.recurrence-index == i ? Theme.accent : Theme.text-dim;
+                                    }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.recurrence-picked(i); } }
+                                }
                         }
-                }
-            }
-
-            // ===== Reminders =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; VerticalLayout { alignment: center; IconBell { stroke-color: Theme.text-dim; preferred-width: 16px; preferred-height: 16px; } } }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-                    FlexibleGrid { model: root.reminders; clicked(i) => { root.reminder-toggled(i); } }
-                }
-            }
-
-            // ===== Color =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; }
-                for color[i] in root.colors:
-                    swatch := Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 12px;
-                        background: color.color;
-                        border-width: color.on ? 2.5px : 0px;
-                        border-color: Theme.text;
-                        TouchArea { mouse-cursor: pointer; clicked => { root.color-picked(i); } }
                     }
-            }
-
-            // ===== Calendar picker =====
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle { width: 22px; VerticalLayout { alignment: center; IconCalendarDays { stroke-color: Theme.text-dim; preferred-width: 16px; preferred-height: 16px; } } }
-                for cal[i] in root.calendars:
-                    TextButton {
-                        label: cal.name;
-                        emphasis: root.selected-calendar == i;
-                        clicked => { root.calendar-picked(i); }
+                }
+            if !root.web-metrics:
+                HorizontalLayout {
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    spacing: 10px;
+                    RowLabel { label: "REMIND"; }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for opt[i] in root.reminders:
+                                Rectangle {
+                                    height: 26px;
+                                    horizontal-stretch: 0;
+                                    border-radius: 13px;
+                                    background: opt.on ? Theme.accent-soft : Theme.surface-2;
+                                    Text {
+                                        vertical-alignment: center;
+                                        text: opt.label;
+                                        font-size: 11.5px;
+                                        color: opt.on ? Theme.accent : Theme.text-dim;
+                                    }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.reminder-toggled(i); } }
+                                }
+                        }
                     }
-            }
+                }
 
-            // ===== Footer buttons =====
+            // ---------- .modal-actions ----------
+            // web .modal-actions { margin-top:14px }
+            Rectangle { height: 14px; }
             HorizontalLayout {
-                spacing: 10px;
+                spacing: 8px;
                 if root.editing:
-                    IconButton { size: 42px; clicked => { root.deleted(); } IconTrash { stroke-color: Theme.danger; preferred-width: 19px; preferred-height: 19px; } }
-                Rectangle {} // spring
-                TextButton { label: "Cancel"; clicked => { root.cancelled(); } }
-                TextButton { label: root.editing ? "Save" : "Create"; emphasis: true; clicked => { root.saved(); } }
+                    ModalBtn { label: "Delete"; danger: true; clicked => { root.deleted(); } }
+                Rectangle {}     // web .spacer
+                ModalBtn { label: "Cancel"; ghost: true; clicked => { root.cancelled(); } }
+                ModalBtn {
+                    label: root.editing ? "Save" : "Create";
+                    primary: true;
+                    clicked => { root.saved(); }
+                }
             }
         }
     }

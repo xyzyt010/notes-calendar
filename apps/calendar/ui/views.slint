@@ -25,13 +25,19 @@ export component TimelineView inherits Rectangle {
 
     VerticalLayout {
         // ===== All-day strip =====
+        // Web .allday-strip is ALWAYS rendered (renderDayView appends it
+        // unconditionally): min-height 36px, padding 5px 8px, gap 6px,
+        // border-bottom 1px, and NO background - the "ALL DAY" label is
+        // 10px/700 --text-faint with 1px letter-spacing.  The native hid it
+        // whenever there were no all-day events and filled it with
+        // Theme.surface, so an empty day lost a 45-device-px band the web
+        // always shows, and painted a fill it does not.
         Rectangle {
-            visible: root.all-day.length > 0;
             height: 42px;
-            background: Theme.surface;
             Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
             HorizontalLayout {
-                padding-left: root.gutter + 12px;
+                padding-left: 8px;
+                padding-right: 8px;
                 padding-top: 5px;
                 padding-bottom: 5px;
                 spacing: 6px;
@@ -74,13 +80,21 @@ export component TimelineView inherits Rectangle {
                             spacing: 0px;
                             Rectangle { width: root.gutter; }
                             for column in root.columns:
+                            // web .week-day-col:hover fills the whole column
+                            // var(--surface-2) (calendar.html:111).  The native
+                            // header columns had no hover at all, so the web
+                            // hover state was unreachable.
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: colHeadTa.has-hover ? Theme.surface-2 : transparent;
+                                colHeadTa := TouchArea { mouse-cursor: pointer; }
                                 VerticalLayout {
-                                    horizontal-stretch: 1;
                                     alignment: center;
                                     spacing: 1px;
                                     Text { text: column.day.label; font-size: 10.5px; font-weight: 700; letter-spacing: 0.8px; color: column.day.today ? Theme.accent : Theme.text-faint; horizontal-alignment: center; }
                                     Text { text: column.day.day-num; font-size: 15px; font-weight: 600; color: column.day.today ? Theme.accent : Theme.text; horizontal-alignment: center; }
                                 }
+                            }
                         }
                     }
 
@@ -113,11 +127,16 @@ export component TimelineView inherits Rectangle {
                             clip: true;
 
                             // today tint
+                            // The web tints only the WEEK view's today column
+                            // (.week-col.today { background:#aecbfa08 } - 3%
+                            // accent); the DAY view has no tint at all.  The
+                            // native tinted both, at accent-soft (16%)
+                            // x opacity 0.35 = 5.6%, which measured #222426
+                            // against the web's #131314 across 8,992 px.
                             Rectangle {
                                 width: 100%;
                                 height: 100%;
-                                background: column.day.today ? Theme.accent-soft : transparent;
-                                opacity: 0.35;
+                                background: (root.week-mode && column.day.today) ? #aecbfa08 : transparent;
                             }
 
                             // Hour gridlines
@@ -162,7 +181,18 @@ export component TimelineView inherits Rectangle {
                                     Rectangle {
                                         border-radius: 7px;
                                         background: block.color;
-                                        opacity: blockTouch.has-hover ? 1.0 : 0.92;
+                                        // web calendar.html:127 - ONLY the WEEK
+                                        // view has a hover rule on event
+                                        // blocks, and it is
+                                        // filter:brightness(1.12), not an
+                                        // opacity change.  The resting block
+                                        // is fully opaque in the web, so the
+                                        // native's 0.92 made every event block
+                                        // 8% see-through where the web does
+                                        // not - and the day view
+                                        // (calendar.html:139) has no hover at
+                                        // all, yet it was dimming too.
+                                        opacity: 1.0;
                                         clip: true;
                                         Rectangle {
                                             x: 0; y: 0; width: 3px; height: 100%;
@@ -346,12 +376,13 @@ export component MonthView inherits Rectangle {
                     if Math.mod(i, 7) != 6:
                         Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: Theme.border; }
                     Rectangle { x: 0px; y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
-                    if dayCell.selected:
-                        Rectangle {
-                            width: 100%; height: 100%;
-                            border-width: 1px;
-                            border-color: Theme.accent;
-                        }
+                    // NO accent ring on the selected cell: the web only
+                    // selected state is .day-cell.selected { background:
+                    // var(--accent-soft) } (calendar.html:99) - a tint, not a
+                    // border.  The native drew a 1px #aecbfa rectangle around
+                    // it, which measured 430 px of exact accent in the month
+                    // grid against the web 13 px (the 9 glyph alone): a
+                    // top rule plus a 2px left rule down the whole cell.
                 }
         }
     }
@@ -366,89 +397,131 @@ export component YearView inherits Rectangle {
 
     background: Theme.bg;
 
-    Flickable {
-        content-width: self.width;
-        content-height: yearGrid.preferred-height;
+    // Web renderYearView reuses #monthView with
+    //   grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr)
+    // and gives each of the 12 month cells
+    //   border-right/bottom: 1px solid var(--border); padding: 8px 10px
+    // so the year is a 4x3 lattice that shares its rules - no padding and no
+    // gap on the container, and the 3 rows FILL the content height.  The
+    // native drew a 3x4 grid with 18px padding and 22px gaps, a 14px month
+    // name and 38x30 day pills; and it wrapped the grid in a Flickable whose
+    // content-height was the grid's own preferred height, so the three rows
+    // came out ~200 device px tall against the web's 238 - the whole year
+    // was compressed into the top two thirds of the pane.  No Flickable: the
+    // year never scrolls, it stretches.
+    // The grid must FILL the pane: the web's repeat(3, 1fr) gives each of the
+    // three rows a third of the 572 CSS px content height (238 device px
+    // measured).  Everything stretch-based was tried and measured as a no-op:
+    // the view is a Rectangle inside a Rectangle so its height is its content's
+    // preferred height; `height: root.height` inside it is a cycle Slint breaks
+    // by falling back to that preferred height; and `vertical-stretch` on the
+    // cells does not stretch GridLayout ROWS here.  The month view only looks
+    // right because its 6 rows PREFER almost exactly the height the web gives
+    // them.  So the year lays its 12 cells out by explicit arithmetic - the pane
+    // has a definite height (see the YearView instantiation in calendar.slint),
+    // so this is exact and window-size independent.
+    for month[mi] in root.months:
+        monthCell := Rectangle {
+            x: Math.mod(mi, 4) * (root.width / 4);
+            y: Math.floor(mi / 4) * (root.height / 3);
+            width: root.width / 4;
+            height: root.height / 3;
+            clip: true;
 
-        yearGrid := GridLayout {
-            padding: 18px;
-            spacing: 22px;
+            // web: the whole cell is the click target
+            monthTouch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => { root.month-clicked(mi); }
+                }
 
-            for month[mi] in root.months:
                 VerticalLayout {
-                    col: Math.mod(mi, 3);
-                    row: Math.floor(mi / 3);
-                    horizontal-stretch: 1;
-                    spacing: 4px;
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 0px;
 
-                    // Month name
-                    monthTouch := TouchArea {
-                        height: 22px;
-                        clicked => { root.month-clicked(mi); }
-                        Text {
-                            x: 6px;
-                            text: month.name;
-                            font-size: 14px;
-                            font-weight: 700;
-                            color: mi == root.current-month ? Theme.accent : Theme.text;
-                            vertical-alignment: center;
-                        }
+                    // Month name: 13px/700, accent for the current month,
+                    // padding-bottom 4px.  The web's block is the font's own
+                    // line box (13 * 1.362 = 17.7) plus that 4px = 21.7 CSS px
+                    // tall; 21.4 was tuned so the ink lands on the web's
+                    // measured band (y 96..109 against the native's 96..107).
+                    Text {
+                        text: month.name;
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: mi == root.current-month ? Theme.accent : Theme.text;
+                        vertical-alignment: center;
+                        height: 21.4px;
                     }
 
-                    // Weekday header
+                    // Weekday header: 7 x 1fr, 8px/700 --text-faint.
+                    // The web's letters sit in an 8 * 1.362 = 10.9 CSS px line
+                    // box; 12 was measured 3 device px too tall, which pushed
+                    // the day grid down against the web.
+                    // AND: the web's spans are in a CSS grid with no
+                    // text-align, so they are LEFT-aligned in their columns
+                    // (measured: the letters start 18 device px left of the
+                    // native's centred ones, while the day-number columns
+                    // themselves align to within 1-2 px).  The MONTH view's
+                    // weekday row IS centre-aligned (calendar.html:93
+                    // `text-align:center`), so the two must differ.
                     HorizontalLayout {
                         spacing: 0px;
+                        height: 10.9px;
                         for wd in ["M", "T", "W", "T", "F", "S", "S"]:
                             Text {
                                 text: wd;
-                                width: 38px;
-                                font-size: 9px;
+                                horizontal-stretch: 1;
+                                font-size: 8px;
                                 font-weight: 700;
                                 color: Theme.text-faint;
-                                horizontal-alignment: center;
+                                horizontal-alignment: left;
+                                vertical-alignment: center;
                             }
                     }
 
-                    // Day cells (real days only; positioned via lead offset)
-                    daysGrid := GridLayout {
+                    // Day grid: 7 x 1fr x 6 rows, 10.5px, radius 8px; today
+                    // fills accent, days with events are accent + 600 (the
+                    // native used to draw a dot instead).
+                    // Row pitch: the web's span is `font-size:10.5px;
+                    // padding:2px 0`, which is a 22.5 DEVICE px pitch measured
+                    // row-top to row-top (verifier round 290-293: 23, 22, 23,
+                    // 22), i.e. 18 CSS px - not 17.65 and not the 17 the native
+                    // used, which came out 21.25 device and left every row
+                    // below the first 1.25 device px higher than the web's, a
+                    // +7 px drift by the fifth row.
+                    GridLayout {
                         spacing: 0px;
                         for dayCell[ci] in month.days:
                             yearDayCell := Rectangle {
                                 col: Math.mod(ci + month.lead, 7);
                                 row: Math.floor((ci + month.lead) / 7);
-                                width: 38px;
-                                height: 30px;
-                                border-radius: 15px;
-                                background: dayCell.today ? Theme.accent : (dayTouch.has-hover ? Theme.surface-2 : transparent);
+                                horizontal-stretch: 1;
+                                height: 18.1px;
 
-                                dayTouch := TouchArea {
+                                Rectangle {
                                     width: 100%;
                                     height: 100%;
-                                    clicked => { root.day-clicked(mi, dayCell.day); }
+                                    border-radius: 8px;
+                                    background: dayCell.today ? Theme.accent : transparent;
                                 }
 
                                 Text {
                                     text: dayCell.day;
-                                    font-size: 11px;
-                                    font-weight: dayCell.today ? 700 : 400;
-                                    color: dayCell.today ? Theme.on-accent : Theme.text;
+                                    font-size: 10.5px;
+                                    font-weight: dayCell.today ? 700 : (dayCell.busy ? 600 : 400);
+                                    color: dayCell.today ? Theme.on-accent : (dayCell.busy ? Theme.accent : Theme.text);
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }
-
-                                // busy dot
-                                if dayCell.busy && !dayCell.today:
-                                    Rectangle {
-                                        y: parent.height - 5px;
-                                        x: (parent.width - 4px) / 2;
-                                        width: 4px;
-                                        height: 4px;
-                                        border-radius: 2px;
-                                        background: Theme.accent;
-                                    }
                             }
                     }
                 }
-        }
-    }
+
+                // the shared rules: right + bottom, like every .day-cell
+                Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: Theme.border; }
+                Rectangle { x: 0px; y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
+            }
 }
