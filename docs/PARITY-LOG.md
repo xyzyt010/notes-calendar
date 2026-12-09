@@ -1419,3 +1419,63 @@ exists to stretch.
   * the notes app's Vault / Graph / Settings / Markdown-guide pages have no web
     counterpart at all, so "every page" cannot be pixel-verified - only their
     internal render correctness.
+
+---
+
+## v1.1.60 - the Toast is gone, and why no score could ever have seen it
+
+`grep -ci toast` returns 0 in the deployed notes.html AND calendar.html. There is
+no toast, snackbar or transient notification anywhere in the web app. The native
+both apps drew a 48px `#323639` rounded box centred near the bottom of the window
+on a 2.6s timer, and the source audit flagged it as visible-in-screenshot (C8).
+
+It survived two releases for a reason worth writing down: every toast is raised
+by an action the parity captures never perform - archive, restore, delete
+forever, copy, export, create folder, switch layout, app lock on. So no frame ever
+contained it, no score ever moved, and the only thing that had ever looked at it
+was a human reading the source.
+
+### Why the obvious checks lie here
+
+A screenshot check cannot see it (nothing raises it), and the code greps are worse
+than useless, because Slint does not name the generated element after the
+component:
+
+  * `grep -c Toast` returns **28 in both builds** - those are the `toastTimer`,
+    `toast_message` and `toast_visible` identifiers, which are still declared on
+    MainWindow and always generated;
+  * `grep -c 323639` returns **0 in both builds**, including every generated copy
+    back to 12 November - Slint emits colours as
+    `Color::from_argb_encoded(...)` integers and stores this one where the hex
+    form never appears;
+  * `grep -c InnerToast` returns 0 in both.
+
+So both versions were built and the generated code diffed. The toast-present build
+contains a subtree the removed build does not - `InnerComponent__shadow_2340`
+with a `text_2343` child, gated by a conditional on `root.toast_visible` - and its
+generated file is **31,729 bytes larger** (17,489,808 vs 17,458,079), with 10,979
+differing lines. That is the Toast's entire item tree, and it is the only
+unambiguous signal available.
+
+### Verification
+
+Notes verG round 500 and calendar round 340 - all 21 frames byte-identical to the
+previous rounds (401/410/411 and 330/331/332 respectively). Notes 0.997 to 1.853;
+calendar 1.212 to 3.713.
+
+That "no change" is the point. Removing a component the web does not have cannot
+improve a frame that never contained it; what the two rounds prove is the negative
+that matters - that removing 31,729 bytes of item tree, a timer and a conditional
+from the component that also owns the board, the sidebar, the editor and the
+vault, broke nothing. Gates: cargo test -p notes 4 passed / 0 failed, -p calendar
+0 failed, clippy clean apart from pre-existing warnings, notes.exe 11.90 MB and
+calendar.exe 8.43 MB.
+
+### Still deliberately not changed
+
+The notes app still defaults to the `keep` layout rather than `webexact`, so an
+out-of-the-box native user sees a different design from the deployed app. It is a
+one-line change in apps/notes/src/lib.rs and it is still not made, because it
+demotes the app's other five layouts from the default - a product decision, not a
+parity bug. Every number in this log is the web-exact mode because the harness
+forces it (tools/login_cfg.py).
