@@ -89,7 +89,21 @@ xdotool mousemove --sync 26 36; sleep 0.5; xdotool click 1; sleep 1.6
 xdotool mousemove --sync 1130 700; sleep 0.8
 xdotool windowsize --sync "$WID" 1125 635; sleep 2.0
 xdotool mousemove --sync 1130 700; sleep 0.8
-scrot "$S/50-compact.png"
+# scrot grabs the whole Xvfb screen, so a resized window would otherwise be
+# captured inside 1536x864 of empty screen - which is what happened every round
+# up to and including r500, making this the one verG frame that was never
+# actually compared (its web reference is 1125x635). Crop to the window itself.
+eval "$(xdotool getwindowgeometry --shell "$WID")"
+scrot "$S/50-compact-screen.png"
+python3 - "$S" "$X" "$Y" "$WIDTH" "$HEIGHT" <<'PYEOF'
+import sys
+from PIL import Image
+s, x, y, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+im = Image.open(f"{s}/50-compact-screen.png")
+im.crop((x, y, x + w, y + h)).save(f"{s}/50-compact.png")
+print(f"compact cropped to the window: {w}x{h}")
+PYEOF
+rm -f "$S/50-compact-screen.png"
 xdotool windowsize --sync "$WID" 1536 864; sleep 1.5
 
 md5sum "$S"/*.png
