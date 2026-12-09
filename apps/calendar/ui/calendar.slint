@@ -247,6 +247,13 @@ export component MainWindow inherits Window {
                             padding-right: 8px;
                             VerticalLayout {
                                 alignment: center;
+                                // 25px, per calendar.html:41, with NO size compensation. The login card's mark
+                                // needs the measured 8% oversize (see login.slint) because 52px is a
+                                // large box where the rasteriser's fractional mapping is visible; the
+                                // topbar's 25px mark was measured tighter WITHOUT it - adding a
+                                // viewBox shrink here cost +0.018 mean on every view (month
+                                // 2.054 -> 2.072, today 1.894 -> 1.911), so the plain map is
+                                // already exact at this size.
                                 HorizontalLayout { alignment: center; WebIconCalendarDays { stroke-color: Theme.accent; preferred-width: 25px; preferred-height: 25px; } } }
                             Text {
                                 text: "Calendar";

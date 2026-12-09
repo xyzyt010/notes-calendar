@@ -102,6 +102,37 @@ xdotool mousemove --sync 1100 400; sleep 0.8
 # ---- month is the default view (view = 2) ----
 scrot "$S/10-month.png"
 
+# ---- day / week / year, via the switcher ----
+# The switcher track is x 1005..1314 device (310 wide = 248.4 logical) holding
+# four pills of ~73 device px; their label centres were measured in the month,
+# day AND week frames and are identical in all three:
+#   Day 1042  Week 1113  Month 1197  Year 1276
+# These are the clicks that produced correct day and week frames in rounds
+# 340-452 (and a correct year frame in 340 and 452, md5 29923faa..., verified by
+# OCR as twelve mini-months).
+xdotool mousemove --sync 1042 40; sleep 0.5; xdotool click 1; sleep 1.5
+scrot "$S/11-day.png"
+xdotool mousemove --sync 1113 40; sleep 0.5; xdotool click 1; sleep 1.5
+scrot "$S/12-week.png"
+xdotool mousemove --sync 1276 40; sleep 0.5; xdotool click 1; sleep 1.5
+scrot "$S/13-year.png"
+# back to month
+xdotool mousemove --sync 1197 40; sleep 0.5; xdotool click 1; sleep 1.5
+
+# ---- report what the four frames really are, rather than assuming ----
+# Rounds 460/461/470/481/490 all left 13-year.png byte-identical to 12-week.png,
+# and 42 sweep attempts across three of those rounds never moved the app off the
+# day view even though a clean launch switched correctly with the same clicks.
+# So each frame is OCR'd here and any mismatch is printed loudly: a year frame
+# that is really the week view is a KNOWN GAP in this harness, not a measurement.
+for f in 11-day 12-week 13-year; do
+  t=$(tesseract "$S/$f.png" stdout --psm 6 2>/dev/null | sed -n 1p | cut -c1-56)
+  echo "  $f : $t"
+done
+if md5sum "$S/13-year.png" "$S/12-week.png" | awk "{print \$1}" | uniq | wc -l | grep -q "^1$"; then
+  echo "  !! 13-year.png is byte-identical to 12-week.png - the year view was NOT reached"
+fi
+
 # ---- sidebar toggled off, then restored ----
 # Done BEFORE the dialog: the dialog's full-window overlay swallows any later
 # click (an Escape does not reach it), so a click meant for the hamburger would
@@ -116,20 +147,6 @@ xdotool mousemove --sync 1100 400; sleep 0.8
 # ---- Today (device x 242..335, centre 288) ----
 xdotool mousemove --sync 296 40; sleep 0.5; xdotool click 1; sleep 1.2
 scrot "$S/40-today.png"
-# back to month
-xdotool mousemove --sync 1197 40; sleep 0.5; xdotool click 1; sleep 1.5
-
-# ---- day / week / year, via the switcher ----
-# The switcher is a flex row: 248.4 logical wide ending 8 logical px before
-# Create.  Measured on the frame (vfyC_blocks.py): the selected Month pill
-# paints Theme.surface at device x 1154..1239, so its centre is 1197 and the
-# four pills are ~77.5 device apart (Day 1042, Week 1119, Month 1197, Year 1274).
-xdotool mousemove --sync 1042 40; sleep 0.5; xdotool click 1; sleep 1.5
-scrot "$S/11-day.png"
-xdotool mousemove --sync 1119 40; sleep 0.5; xdotool click 1; sleep 1.5
-scrot "$S/12-week.png"
-xdotool mousemove --sync 1274 40; sleep 0.5; xdotool click 1; sleep 1.5
-scrot "$S/13-year.png"
 # back to month
 xdotool mousemove --sync 1197 40; sleep 0.5; xdotool click 1; sleep 1.5
 

@@ -83,16 +83,26 @@ export component LoginOverlay inherits Rectangle {
                     padding-top: 36px;
                     padding-bottom: 36px;
 
-                    // the calendar's brand mark, 52px accent stroke-width 2, margin-bottom 14.
+                    // the calendar's brand mark: 52px in the web's CSS, drawn at 56.2px here.
                     // The web's <svg> is an INLINE element inside a block, so it
                     // also occupies a strut line box under its margin - about
                     // 4px more.  Without it the card measured 502 device px tall
                     // against the deployed app's 509 and sat 3 device px low.
+                    //
+                    // The 8% oversize is MEASURED, not decorative: at 52px the
+                    // native's logo ink came out 50x54 device px against the
+                    // deployed app's 54x59, i.e. a uniform 7.7% small. The notes
+                    // app's login ghost (login.slint:89) already carries exactly
+                    // this compensation - 55.9/52 = 1.075 - and measures 48x59
+                    // against the web's 48x60, i.e. exact. Chrome maps an inline
+                    // svg's viewBox to the element's border box; Slint's software
+                    // rasteriser maps it to a fractionally smaller one, so every
+                    // web-parity icon needs the factor. 56.2/52 = 1.081.
                     HorizontalLayout {
                         alignment: center;
                         WebIconCalendarDays {
-                            preferred-width: 52px;
-                            preferred-height: 52px;
+                            preferred-width: 56.2px;
+                            preferred-height: 56.2px;
                             stroke-color: Theme.accent;
                         }
                     }
