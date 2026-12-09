@@ -1601,3 +1601,76 @@ One intermediate change had to be reverted for the same reason the card pad-x wa
 the audit's viewBox arithmetic did not survive contact with the renderer, and the
 measurement said so. Both are now commented as the values that are deliberately
 not the CSS numbers.
+
+---
+
+## v1.1.66 - the search pill's focus ring, and an enumerator that found it
+
+Re-running the residual-pixel enumerator on the final frames showed that only
+38,936 of 1,474,411 differing pixels had actually closed (2.6%), and that the
+notes board frames had moved by 39 px out of 37,608 even though their mean score
+improved.  So the pixels were counted WHERE they are, not just how many.
+
+### The focus ring
+
+The largest region on every notes frame was the search pill's entire band (device
+457,14-1156,65 = CSS 365,11-924,52) at d=58..126 - a 700px-wide box that cannot
+hold that much ink on its own.  Counting accent pixels on the pill's own border
+across both sides:
+
+    native  10-search-focus  1380     web  web-focus-search  1435   matched
+    native  20-editor-open   1380     web  web-editor             0   NOT
+    native  30-head-*        1380     web  web-head-*             0   NOT
+    native  40-colorpop      1428     web  web-colorpop           0   NOT
+    native  60-copy-flash       0     web  web-copy-flash         0   matched
+
+verK_webcap.py:223 calls e.blur() expressly before its editor and head frames.
+notes12states.sh pressed Escape, and Slint's SearchBar TextInput handles only
+"\n" (shared-ui/components.slint:489-495), so nothing ever blurred it.
+
+Two fixes were tried.  The capture now RELAUNCHES between the search states and
+the editor states - a fresh run that never touches the search box, the exact
+equivalent of the web's blur.  Kept: it closed 1,659-1,702 px on each of the six
+head hovers and the popover, and 4,378 on copy-flash.  A second fix, pressing Tab
+after each query, was REVERTED: it did move focus off the input (ring 1598 -> 194
+against the web's 189) but it also moved focus somewhere the following keystrokes
+turned into a NEW NOTE titled "zzzzz", so round 613 carried a note the deployed
+app does not have and every later frame was 0.47 mean worse.  The remaining ring
+asymmetry on search-hit/search-none is recorded in the script instead.
+
+A related trap: WID=$(launch) runs launch in a command substitution, so the
+APP=$! inside it never reaches the parent shell.  The first relaunch attempt
+killed a PID that no longer existed and left two instances running, which is why
+round 610 measured an unchanged ring.  The relaunch now kills by the window's own
+PID.
+
+### The 12 states, three independent rounds
+
+Fresh Xvfb, fresh data dir, fresh re-seed per round; all 13 states identical to
+three decimal places across 620/621/622, and the editor, head-pin, colourpop and
+copy-flash frames byte-identical:
+
+    editor-open                  2.110  ->  1.847 / 3.373%
+    head pin / fav / archive     2.052-2.059  ->  1.846-1.847 / 3.373%
+    head colour / copy / trash   2.044-2.057  ->  1.846-1.847 / 3.373%
+    colour popover               2.283  ->  2.071 / 3.650%
+    swatch hover                 2.300  ->  2.088 / 3.660%
+    copy flash                   3.035  ->  1.867 / 3.500%
+    search focus / hit / none    2.958 / 2.911 / 2.392
+                                 ->  2.955 / 2.906 / 2.387
+
+### The enumerator, before and after
+
+Each figure is differing pixels with any channel > 12, regions >= 40px:
+
+    6 head hovers     -1,659..-1,702 px each      colour popover  -1,702
+    swatch hover      -1,702                      copy flash      -4,378
+    search hit / none -121 / -117                 calendar day    -5,931
+    calendar week     -5,598                      dialog          -2,012
+    month / today     -1,575 each                 sidebar         -1,466
+    year / login      -1,172 / -1,176
+    TOTAL             1,474,411 -> 1,435,475   =  38,936 closed (2.6%)
+
+Frames with zero movement: the notes login/views/card-hover frames (the fixes
+moved their mean, not their >12-threshold count) and the three calendar hover
+frames, which were never re-captured after this session's fixes.
