@@ -96,6 +96,13 @@ xdotool mousemove --sync 1100 400; sleep 0.6
 xdotool mousemove --sync 700 36; sleep 0.5; xdotool click 1; sleep 0.8
 scrot "$S/10-search-focus.png"
 xdotool type --delay 30 "Welcome"; sleep 1.5
+# NO Tab here.  It does move focus off the input, which is what the web
+# reference shows (its script sets s.value and never focuses, verK_webcap.py:160
+# after e.blur() at :223) - but it also moves focus somewhere the following
+# BackSpaces and typing turn into a NEW NOTE, so round 613 came out with a
+# "zzzzz" note the deployed app does not have and every later frame 0.47 mean
+# worse.  The ring asymmetry that remains (native 1598 ring px, web 189) is
+# recorded in the log instead of being fixed this way.
 scrot "$S/11-search-hit.png"
 for b in $(seq 1 20); do xdotool key BackSpace; done
 xdotool type --delay 30 "zzzzz"; sleep 1.5
@@ -103,6 +110,45 @@ scrot "$S/12-search-none.png"
 xdotool key Escape; sleep 1.0
 for b in $(seq 1 20); do xdotool key BackSpace; done
 xdotool key Escape; sleep 0.8
+
+# ---------- RELAUNCH, so the search input is never focused for the rest ----------
+# Measured on the round-601 capture: the pill's accent focus ring is painted on
+# every native frame from here to 50-swatch-hover (1380-1598 accent px on the
+# pill's own border), while the web side measures 1435 on web-focus-search and 0
+# on every later frame, because verK_webcap.py:223 calls e.blur() expressly.
+# Escape does not blur it - Slint's SearchBar TextInput handles only "\n"
+# (shared-ui/components.slint:489-495) - and no click-based blur is safe either,
+# because clicking the editor's title would hand the native frames a caret the
+# web's do not have.  A fresh run that never touches the search box is the exact
+# equivalent of the web's blur, so that is what this does.
+# Kill by the window's PID, not by $APP: `WID=$(launch)` runs launch in a
+# command substitution, so $APP still holds the FIRST instance's PID and the
+# surviving one is never killed.  Round 610 measured an unchanged focus ring on
+# every editor frame for exactly this reason - two instances were running and the
+# capture kept talking to the focused one.
+if [ -n "$WID" ]; then
+  kill "$(xdotool getwindowpid "$WID" 2>/dev/null)" 2>/dev/null
+fi
+kill "$APP" 2>/dev/null; APP=""; sleep 2
+for i in $(seq 1 20); do
+  c=$(xdotool search --name Notes 2>/dev/null | wc -l)
+  [ "$c" = "0" ] && break
+  kill "$(xdotool search --onlyvisible --name Notes 2>/dev/null | tail -1 | xargs -r xdotool getwindowpid 2>/dev/null)" 2>/dev/null
+  sleep 0.5
+done
+WID=$(launch)
+# same sign-in: the app lock is configured, so the gate comes back
+xdotool mousemove --sync 767 503; sleep 0.4
+xdotool click 1; sleep 0.6
+for b in $(seq 1 20); do xdotool key BackSpace; done
+sleep 0.2
+xdotool type --delay 20 "$PW"; sleep 0.5
+xdotool key Return
+for i in $(seq 1 30); do sleep 1; scrot /tmp/probe-12b-${N}.png
+  t=$(tesseract /tmp/probe-12b-${N}.png stdout --psm 6 2>/dev/null | grep -c "Search your notes")
+  [ "$t" -ge 1 ] && { echo "board up again after ${i}s"; break; }
+done
+xdotool mousemove --sync 1100 400; sleep 0.8
 
 # ---------- the editor, then its six head hovers ----------
 xdotool mousemove --sync 430 168; sleep 0.6; xdotool click 1; sleep 2.2
