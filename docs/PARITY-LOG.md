@@ -1185,3 +1185,129 @@ The only flat-area differences anywhere are the **535 px** on the frames that
 carry cards (mean 0.026, 0.045 %px>12), and they are one known effect: the 1px
 card border snaps to one device pixel where Chrome splits two, because the
 native card box sits ~2 device px right of the web's fractional 342.5.
+
+---
+
+## v1.1.57-v1.1.58 - the calendar reaches the notes' band, and gains its login gate
+
+The calendar had one line in this log. It now has eight measured frames, three of
+them independent rounds, and a login gate it did not have at all.
+
+### Calendar, before and after
+
+| frame | v1.1.56 | v1.1.57 | v1.1.58 (3 rounds: 323/325/326) |
+|---|---|---|---|
+| 00-login-gate | - | - | **1.212** / 1.007 %px>12, dx 0 dy -1 |
+| 10-month | 2.559 | 2.412 | **2.409** / 3.254, dx 0 dy 0 |
+| 11-day | 2.266 | 2.193 | **2.278** / 3.915, dx 0 dy 0 |
+| 12-week | 2.847 | 2.726 | **2.725** / 4.727, dx 0 dy 0 |
+| 13-year | 5.515 | 3.791 | **3.791** / 5.314, dx 1 dy 0 |
+| 20-modal | 6.310 | 1.916 | **1.916** / 2.983, dx -1 dy -1 |
+| 30-sidebar-toggled | 1.853 | 1.655 | **1.655** / 2.297, dx 0 dy 0 |
+| 40-today | 2.398 | 2.248 | **2.248** / 3.156, dx 0 dy 0 |
+
+Every frame now sits in a 1.2-3.8 mean band with 1.0-5.3% of pixels differing by
+more than 12/255, and every residual shift is 0 or 1px. The native frames are
+byte-identical across all three rounds apart from the day/week pair, which vary
+by 0.004 mean.
+
+### The two frames that were not converged, and why
+
+**Year view 5.515 -> 3.791.** Verifier rounds 290-293 proved it was not flaky
+(reproduced to 0.002 across four rounds, and no shift on the (dx,dy) surface
+recovered it) and then decomposed it: both sides render all 12 month cells, 4
+columns x 3 rows, ~301px x pitch and ~250.5px row pitch, the same rule set, and a
+grid whose rule box is exactly the content pane. So it was text, not layout:
+
+  * the web's mini-month day rows are pitched 22.5 DEVICE px apart against the
+    native's 21.25, so every row below the first drifted up to 7 device px away
+    by the fifth row;
+  * the weekday letters were centre-aligned where the web's grid spans are
+    left-aligned, 18 device px to the right - while the day-number columns
+    themselves aligned to within 1-2px. The MONTH view's weekday row IS
+    centre-aligned (calendar.html:93 `text-align:center`), so the two must
+    differ; they had been built the same.
+
+**Modal 6.310 -> 1.916.** The native EventDialog was a different widget. The
+web's markup is a `.modal-card` of label/control rows - DATE, START, END, ALL
+DAY, CALENDAR, COLOR, LOCATION, NOTES, then [Delete] spacer Cancel Create - at
+500 CSS px wide with 22/24/18 padding, a 16px radius and a 0 30px 80px
+#00000090 shadow over a #00000099 scrim. The native had clock icons, START/END
+rows, Timed/All-day pills, six repeat chips, seven reminder chips and its own
+swatches, at 520 CSS px wide, 39 CSS px high, with no shadow at all. It is now
+the web's card row for row; the reminders and recurrence rows are real stored
+features and are kept behind `web-metrics: false` rather than deleted.
+
+### Glyphs that were the wrong drawings
+
+Six of the calendar's icons were filled Material icons where the web has stroked
+paths, and its brand mark was not the web's drawing at all:
+
+  * the hamburger - Material `IconMenu` is three filled 18x2 bars; the web
+    (calendar.html:196) is three 16-unit strokes at y 7/12/17, width 2, round
+    caps. The notes app already used the correct one; only the calendar
+    regressed.
+  * the logo - the web's calendar.html:198-200 mark is rect + two tabs + one
+    rule. `IconCalendarDays` is a Material calendar with SIX ZERO-LENGTH
+    SUBPATHS (M8 13h.01 ... M16 17h.01) that round caps turn into dots the web
+    does not have, and a body one unit low. New `WebIconCalendarDays`, at the
+    web's 25px with a 19px wordmark - the native had used the notes app's
+    26/20, which are notes.html:43-44's numbers, so one of the two apps was
+    always wrong.
+  * the Create + at 17px stroke-width 2.5 (not 15px filled), `.cal-check` as the
+    web's stroked polyline, the mini-nav chevrons at the web's 14px, and the
+    dialog's close X / date / time / select glyphs as stroked paths.
+
+`Theme.web-exact` was also never set by this app, so all 42 of its controls were
+rounded squares of the wrong hue with the wrong hover fill. It is set at init.
+
+### The login gate
+
+The deployed calendar gates the whole app behind a 380px `.login-card`; the
+native mounted straight into the month grid, so its first screen was one the web
+never shows, and its sign-out button led nowhere. The gate is added, with this
+app's brand mark and strings. Two measurements were needed to land it:
+
+  * the card was 472 device px tall against the web's 509 and sat 18 device px
+    high, because `.login-card p` is `margin: 6px 0 24px` and only the 6px was
+    modelled - worth 15 of the 18px;
+  * the remaining 4px is the web's INLINE `<svg>` occupying a strut line box
+    under its own margin-bottom, which Slint layouts do not produce.
+
+### A regression that was not one
+
+Round 401's sidebar-toggled came out 3.382 against a published 1.063, with the
+native frames byte-identical across three rounds. It was not the app:
+`verK_webcap.py` looped the five views and then took `web-toggled` while still
+on the last one (trash), while `states2.sh` captures its toggled frame from the
+all-notes board - so the pair was one side's board against the other side's
+empty trash. The script resets to the all-notes view first now. Recorded because
+the symptom, a 3x jump on one frame with byte-identical captures, looks exactly
+like a regression, and several of the log's earlier "flakiness" notes share that
+shape.
+
+### Notes, re-measured after the icon fixes (401, 410, 411)
+
+login-gate 0.997 - wrong-password 1.034 - unlock-board 1.390 -
+lock-re-gate 1.000 - all-notes 1.390 - pinned 1.021 - favorites 0.824 -
+archive 0.819 - trash 0.821 - card-hover 1.399 - sidebar-toggled 1.063 -
+editor 1.853.
+
+Two notes fixes: the "All notes" row draws the web's document glyph
+(`WebIconFile`) instead of the brand mark, and every sidebar row's icon turns
+accent when selected (`notes.html:61 .side-row.active svg { stroke:var(--accent) }`),
+which the native never applied.
+
+### What is still not the web, measured
+
+  * the calendar's hover rules are fixed from the CSS and unverified against
+    pixels: the harness captures the topbar's Today/Create hovers, but never the
+    web's own frames for `.week-day-col:hover`, `.today-btn:hover`,
+    `.create-btn:hover` or `.event-block:hover`, so those four changes have no
+    reference to be scored against.
+  * the notes app's default layout is `keep`, not `webexact`; the deployed app is
+    always web-exact, so a native user who never touches Ctrl+L sees a different
+    design from the web. The harness forces `webexact` (tools/login_cfg.py), so
+    every number above is the web-exact mode.
+  * the year view's residual is text (see above); the web's glyph AA carries
+    subpixel blue/orange fringes where the native's are greyscale.
