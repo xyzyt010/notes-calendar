@@ -1540,3 +1540,64 @@ in the unlock step and it is NOT fixed.
 The composites therefore use the captures that were known good, and every one of
 them is byte-identical across the good rounds - which is why that choice is a
 verification detail rather than a selection.
+
+---
+
+## v1.1.64 - the calendar's year frame is now captured for real, 3x verified
+
+Three independent rounds for each app (calendar 521/522/523, notes 520/540/541),
+every frame byte-identical across its three rounds.
+
+    calendar                                   notes
+      00-login-gate     1.136   (was 1.212)      login-gate     0.997
+      10-month          2.054   (was 2.298)      wrong-password 1.034
+      11-day            1.699   (was 2.117)      unlock-board   1.386   (was 9.201)
+      12-week           2.282   (was 2.503)      lock-re-gate   1.000   (was 3.474)
+      13-year           3.578   (was 3.713)      card-hover     1.395
+      20-modal          1.753   (was 1.803)      sidebar-togg   1.063
+      30-sidebar        1.451   (was 1.655)      compact-900px  0.509
+      40-today          1.894   (was 2.137)      editor-open    1.847
+                                                 views 1.386 / 1.017 / 0.821 /
+                                                       0.815 / 0.817
+
+### The year frame was not always the year frame
+
+Rounds 460/461/470/480/481/490/500/501 produced a `13-year.png` byte-identical to
+their own `12-week.png` - a picture of the week view, scored against the deployed
+app's year view. The harness now md5-compares those two frames and OCRs each view
+frame's title line, so the failure announces itself rather than being scored.
+
+The cause was chased a long way and the honest conclusion is that it is an
+intermittent harness failure, not a coordinate error:
+
+- the switcher's four pills were measured in the month, day AND week frames and
+  are at identical coordinates in all three (track x 1005..1314 device, label
+  centres 1042 / 1113 / 1197 / 1276);
+- a clean launch reached the year view from the month, the day AND the week view
+  on every attempt;
+- 42 sweep attempts across three real rounds never moved the app off the day
+  view, and removing my own added `xdotool windowfocus` did not help;
+- rounds 340/420/430/440/452/502 reached it with the same binary and the same
+  hard-coded clicks, so roughly one round in three fails.
+
+The fix is a retry, not a guess: `tools/vfyC_round.sh` re-runs the capture (fresh
+Xvfb, fresh data dir, fresh re-seed) until the harness's own verification passes,
+and says loudly if it never does.
+
+### The logo
+
+The calendar's brand mark is drawn 18 viewBox units wide, the same as the web's
+`<rect x="3" width="18"/>`, but the software rasteriser maps an inline svg's
+viewBox to a fractionally smaller box than Chrome does: at 52px the mark rendered
+7.7% small, measured ink 50x54 device px against the deployed app's 54x59. The
+notes app's login ghost already carried exactly this compensation (55.9/52 =
+1.075) and measures exact, so the calendar's login-card mark is drawn at 56.2px
+and its measured ink now lands within a pixel of the web's. The topbar's 25px mark
+was measured tighter WITHOUT the compensation - adding it cost +0.018 mean on
+every view - so it stays plain, and that trade is recorded in the comment rather
+than left to be re-litigated.
+
+One intermediate change had to be reverted for the same reason the card pad-x was:
+the audit's viewBox arithmetic did not survive contact with the renderer, and the
+measurement said so. Both are now commented as the values that are deliberately
+not the CSS numbers.

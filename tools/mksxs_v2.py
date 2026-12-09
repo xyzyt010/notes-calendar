@@ -11,8 +11,8 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 BASE = os.environ.get("SXS_DIR", r"C:\Users\hemsh_sfya5gq\AppData\Local\Temp")
-ROOT = os.path.join(BASE, "frames2")
-OUT = os.path.join(BASE, "sxs-v2")
+ROOT = os.path.join(BASE, os.environ.get("SXS_FRAMES", "frames2"))
+OUT = os.path.join(BASE, os.environ.get("SXS_OUT", "sxs-v2"))
 os.makedirs(OUT, exist_ok=True)
 
 G = {}
