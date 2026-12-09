@@ -1311,3 +1311,111 @@ which the native never applied.
     every number above is the web-exact mode.
   * the year view's residual is text (see above); the web's glyph AA carries
     subpixel blue/orange fringes where the native's are greyscale.
+
+---
+
+## v1.1.59 - the 12 states nobody had captured, the hover rules, and five sidebar bugs
+
+Three same-session rounds each, native frames byte-identical across all three.
+
+### The notes app's 12 previously-uncaptured states
+
+`verK_webcap.py` has always captured these on the web side; the native side never
+did, so the only thing that had ever "verified" them was a source audit. They are
+captured and scored now (tools/notes12states.sh + notes12cmp.py, web reference
+verK-web-r322):
+
+| state | mean | %px>12 | dx/dy |
+|---|---|---|---|
+| search-focus | 2.958 | 3.960 | 0 / 0 |
+| search-hit | 2.911 | 3.533 | 0 / 0 |
+| search-none | 2.392 | 2.775 | 0 / 0 |
+| editor-open | 2.051 | 3.504 | 0 / 0 |
+| head-pin-hover | 2.059 | 3.507 | 0 / 0 |
+| head-fav-hover | 2.051 | 3.504 | 0 / 0 |
+| head-archive-hover | 2.057 | 3.507 | 0 / 0 |
+| head-color-hover | 2.051 | 3.503 | 0 / 0 |
+| head-copy-hover | 2.057 | 3.507 | 0 / 0 |
+| head-trash-hover | 2.050 | 3.503 | 0 / 0 |
+| colorpop | 2.283 | 3.784 | 0 / 0 |
+| swatch-hover | 2.300 | 3.794 | 0 / 0 |
+| copy-flash | 3.035 | 3.888 | 0 / 0 |
+
+### The calendar's hover rules finally have references
+
+v1.1.57 added `.today-btn:hover`, `.create-btn:hover` and `.week-day-col:hover`
+from the CSS with nothing to score them against. Now both sides are captured
+(tools/vfyC_webhover.py + vfyC_nativehover.sh), and the native's fills are the
+web's exact colours:
+
+    today-btn:    rest #232425 -> hover #2b2c2e     (web #2b2c2e)     HOVERED CORRECTLY
+    create-btn:   rest #aecbfa -> hover #bcdbff     (web #bcdbff)     HOVERED CORRECTLY
+    week-day-col: transparent -> #232425            (web #232425)     HOVERED CORRECTLY
+
+Full frames against the web's own references: today-btn 2.120 / 3.180,
+create-btn 2.123 / 3.174, week-day-col 2.765 / 5.899.
+
+`.event-block:hover` has NO reference and the script reports that rather than
+faking one: the deployed calendar holds 0 events, so there is no event block to
+hover. The rule is implemented from the CSS (resting opacity 1.0, hover by
+brightness, week view only) but is unscored.
+
+**How the three hover coordinates were found - four attempts, three of which
+looked like passes.** Recorded because each failure mode is a trap for the next
+person:
+
+  1. rounds 1-2 used the topbar's Today/Create positions from a code comment that
+     had gone stale. Both "hovers" changed the frame only by drawing the CURSOR,
+     so they came out byte-identical and the diff looked like a hover;
+  2. round 3's week-switch click used a LOGICAL coordinate as a DEVICE one and
+     never changed the view, leaving rest-week identical to rest-month;
+  3. round 4's check threshold was 40/255, which finds nothing when the hover fill
+     is #232425 -> #2b2c2e - 8/255 - so all three hovers read as misses;
+  4. round 5's resting frame already contained a `.day-cell:hover` fill (the
+     pointer had been parked over the month grid), so the diff was dominated by
+     that fill disappearing and two hovers read as misses again.
+
+The probe now samples the MODAL fill of each control's box, which cannot be
+confused with a cursor or with another element's hover.
+
+### The calendar, after the five sidebar geometry fixes
+
+| frame | v1.1.58 | v1.1.59 |
+|---|---|---|
+| login-gate | 1.212 | 1.212 |
+| sidebar-off | 1.655 | 1.655 (the sidebar is hidden there, so unchanged) |
+| modal | 1.916 | **1.803** |
+| today | 2.248 | **2.137** |
+| day | 2.278 | **2.031** |
+| month | 2.409 | **2.298** |
+| week | 2.725 | **2.551** |
+| year | 3.791 | **3.713** |
+
+Every frame that shows the sidebar improved, by 0.11 to 0.25 mean. The five
+fixes, all against calendar.html:55-69:
+
+  * `.mini` padding is `10px 10px 12px` - the bottom is 12, not the symmetric 10
+    the native modelled;
+  * `.mini-wd` is `margin:2px 0 2px` around a 9.5px line box (12.9 tall), and its
+    letters are 9.5px; the native drew the row 18 tall at 9px, pushing the whole
+    day grid down;
+  * `.mini-day.selected` is `font-weight:600`; the native drew it 400;
+  * `.mini-day.has-events::after` is drawn on TODAY too - only its colour changes
+    to `--on-accent` - where the native suppressed it on exactly the day the web
+    always draws it;
+  * `.cal-row` is `height:34px`, not 32.
+
+Plus `.up-bar`, fixed from the CSS but UNMEASURABLE in a frame: `.up-bar { width:3px;
+flex:0 0 auto }` sits in a flex row with the default `align-items:stretch`, so it
+fills the item's whole height. The native pinned it to 26px with a 1.5px radius.
+It cannot be scored because the deployed calendar holds 0 events, so no `.up-item`
+exists to stretch.
+
+### Still unmeasured, and why
+
+  * `.event-block:hover` and `.up-bar`'s stretch: no events on the deployed app.
+  * the notes app's default layout is `keep`, not `webexact`; every number in this
+    log is the web-exact mode (the harness forces it, tools/login_cfg.py).
+  * the notes app's Vault / Graph / Settings / Markdown-guide pages have no web
+    counterpart at all, so "every page" cannot be pixel-verified - only their
+    internal render correctness.
