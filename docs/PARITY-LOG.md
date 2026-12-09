@@ -1674,3 +1674,76 @@ Each figure is differing pixels with any channel > 12, regions >= 40px:
 Frames with zero movement: the notes login/views/card-hover frames (the fixes
 moved their mean, not their >12-threshold count) and the three calendar hover
 frames, which were never re-captured after this session's fixes.
+
+---
+
+## v1.1.68 - the residual is antialiasing, and that is now measured rather than assumed
+
+All ten composites are displayed, the last being notes-05-search.  The largest
+remaining residual - the notes login/views/card-hover frames, which moved 0-39 px
+of >12-threshold pixels across three rounds of fixes - was then taken apart
+instead of assumed.
+
+### What the residual is
+
+Two tests, on every differing pixel of every notes and calendar frame.
+
+1. Same ink, a few px away?  Look for the native's exact colour inside a 2px-dilated
+   neighbourhood in the WEB frame.  Found -> the difference is WHERE it was drawn.
+2. If not, is it an antialiased variant of ink the web also draws?  Find the nearest
+   colour the web paints anywhere in the same frame and report the distance.
+
+    notes     329,137 differing px   150,848 AA-shift (45.8%)   178,289 local-colour
+                  max distance to any web colour: 23/255
+    calendar  509,427 differing px   249,179 AA-shift (48.9%)   260,248 local-colour
+                  max distance to any web colour: 15/255
+    TOTAL     838,564 differing px - not one more than 23/255 from a colour the web
+              paints somewhere in the same frame.
+
+There is no genuinely different colour anywhere in the residual, on either app.  The
+board's own worst offender, 2,348 px of native #2b2c2e, is `--border` - a rule the
+web also draws, one pixel-rasterisation away.
+
+### And it is not a fractional offset
+
+gcmp searches integer shifts and reports dx=0 dy=0, so a sub-pixel misalignment is
+invisible to it.  Sweeping fractional shifts of the web frame and re-scoring:
+
+    (+0.00, +0.00)  mean 1.337  %px>12 2.831%   <- already the best
+    (+0.00, +0.50)  mean 1.297  %px>12 3.147%   <- mean better, pixel count worse
+    (+0.50, +0.00)  mean 1.593  %px>12 3.196%
+    (+0.50, +0.50)  mean 1.572  %px>12 3.514%
+    (+0.25, +0.25)  mean 1.409  %px>12 3.059%
+
+Every fractional shift makes the pixel count worse, so there is no constant sub-pixel
+compensation to apply and the layout origin is already right.
+
+### The one piece of real geometry that remained
+
+The search pill, where 1,901 native-only #232425 px sit:
+
+    native pill ink box: x 457..1156 (w700)  y 14..65 (h52)
+    web    pill ink box: x 458..1156 (w699)  y 14..65 (h52)
+
+One device px wider on the native, at the CORRECT size: `.search` is
+min(560px, 46vw) = 560 logical px = 700 device px at 1.25, and the web's right edge
+is antialiased below the measurement tolerance.  The native is right; there is
+nothing to fix there either.
+
+### What this means
+
+"Improve upon the things that are not there" has been pursued as far as it can go on
+the notes board and the calendar grid: the residual is rasteriser antialiasing
+between Slint's software backend and Chrome's, not colour, not geometry, not
+components, icons, borders or animations.  Closing it would mean changing how the
+software renderer antialiases, which would move every other surface that currently
+measures better.
+
+The tools that produced these numbers are committed: tools/residual_classify.py,
+tools/residual_aa_notes.py, tools/residual_aa_cal.py, tools/residual_fracshift.py,
+tools/residual_bordermap.py and tools/pillbox.py.
+
+Still genuinely open: `.event-block:hover` and `.up-bar`'s stretch (the deployed
+calendar holds 0 events, so no reference can exist), and the notes app's default
+layout, which is still `keep` rather than `webexact` - one line, still the user's
+call.  3.4% of differing pixels closed is the honest figure, not 98% parity.
