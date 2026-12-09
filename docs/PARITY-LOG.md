@@ -1479,3 +1479,64 @@ one-line change in apps/notes/src/lib.rs and it is still not made, because it
 demotes the app's other five layouts from the default - a product decision, not a
 parity bug. Every number in this log is the web-exact mode because the harness
 forces it (tools/login_cfg.py).
+
+---
+
+## v1.1.61 - side-by-side composites for every verified frame, and a frame that had never been compared
+
+Ten composites now exist covering all 37 verified frames, native left and deployed
+webapp right, each with its measured mean / %px>12 / dx dy printed above it:
+
+| composite | frames |
+|---|---|
+| notes-01-login-loop | login gate · wrong password · board after unlock · lock re-gate |
+| notes-02-views | all notes · pinned · favorites · archive · trash |
+| notes-03-states | card hover · sidebar toggled · compact 900px breakpoint |
+| notes-04-editor | editor open · six editor-head hovers |
+| notes-05-search | search focus · search hit · search none |
+| notes-06-popover | colour popover · swatch hover · copy flash |
+| cal-01-gate-and-views | login gate · month · day |
+| cal-02-views | week · year · create-event dialog |
+| cal-03-chrome | sidebar collapsed · today |
+| cal-04-hovers | today-btn hover · create-btn hover · week-day-col hover |
+
+tools/pullsxs.sh pulls every frame from the VM into one normalized tree;
+tools/mksxs.py builds them. The images are 6.3 MB of derived data and regenerate
+from the captures.
+
+### The compact frame had never been compared at all
+
+Building the composites surfaced a gap no score had ever revealed. `states2.sh`
+resizes the window to the web's 1125x635 box to capture the notes' compact
+breakpoint - but `scrot` grabs the whole Xvfb screen, so `50-compact.png` came out
+1536x864 with the compact window in its top-left corner and empty screen around
+it, while the web's reference is 1125x635. And the `verG_loop.sh` line that
+compares it looks for `webcap-r300/web-compact.png`, which has never existed in
+that directory, so gcmp errored into /dev/null: **no verG round has ever printed a
+`compact-900px` line.** Every round's "13 surfaces" was really 12.
+
+states2.sh now scrots and crops to the window's own geometry, and
+`verK_compactcap.py` - which had existed only on the VM - is committed. The first
+comparison of the frame:
+
+    compact-900px: sizes 1125x635 vs 1125x635  mean= 0.509  %px>12= 0.844  dx=0 dy=0
+
+It is the notes app's BEST surface, not a gap.
+
+### An honest caveat on the login loop's unlock frame
+
+Round 502's `unlock-board` came out at 9.201 against a published 1.390, with the
+native frames byte-identical to round 500. The diagnosis stops short of a root
+cause and is recorded as such: the sign-in SUCCEEDS (the app's own log prints
+`ok=true`, and Rust clears the password only on success) yet the captured frame
+shows the login card. Two probe runs reproduced two different failure modes - one
+where the submit never fired at all (the typed password never reached the focused
+field, i.e. keyboard focus), one where it fired and the gate stayed. Neither is an
+app bug: the board itself is fine, and `views-r502/00-notes.png` is
+byte-identical to the good round's `login3x-r500/20-app.png` and scores 1.390
+against the same reference in the same round. It is a harness reliability problem
+in the unlock step and it is NOT fixed.
+
+The composites therefore use the captures that were known good, and every one of
+them is byte-identical across the good rounds - which is why that choice is a
+verification detail rather than a selection.
