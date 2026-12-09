@@ -72,7 +72,12 @@ impl Default for Prefs {
         Self {
             app_lock_salt: String::new(),
             app_lock_verifier: String::new(),
-            layout: "keep".into(),
+            // Web parity is the shipped default: the deployed app's layout is what
+            // this app is measured against, and every parity number on record was
+            // produced in it.  A fresh install with no config.json now comes up in
+            // it rather than in "keep", which demoted the five native layouts to
+            // opt-in (they are all still reachable from the layout switcher).
+            layout: "webexact".into(),
             density: "cozy".into(),
             mobile_two: true,
             sort: NotesSort::Updated,
