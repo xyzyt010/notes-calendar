@@ -92,12 +92,33 @@ for a in 1 2 3; do
   if [ "$after" -gt "$before" ]; then echo "  submit fired (attempt $a)"; break; fi
   echo "  retry $a"; before=$after
 done
-sleep 1.2
+# Wait for the BOARD, not a fixed sleep.  The log line saying the submit fired is
+# not proof the UI has caught up: the app's own log prints ok=true and THEN
+# recomputes the masonry board, and on a debug build that lands after the
+# screenshot - which is exactly how round 502's 20-app.png came out showing the
+# login card at mean 9.201 against a published 1.390, with byte-identical frames
+# in every other round.  Poll tesseract for the one string that only the board
+# has, exactly as views.sh / states2.sh / vfyC_nativecap.sh already do.
+for i in $(seq 1 25); do
+  sleep 1
+  scrot /tmp/probe-unlock-${N}.png
+  t=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Search your notes")
+  if [ "$t" -ge 1 ]; then echo "  board visible after ${i}s"; break; fi
+done
+[ "${i:-25}" -ge 25 ] && echo "  WARNING: board not confirmed, capturing anyway"
 scrot "$S/20-app.png"
 bash /tmp/vm_ocr_one.sh "$S/20-app.png" | head -8
 
 echo "=== 4) lock button -> back to the login gate (web #logoutBtn)"
-xdotool mousemove --sync 1496 36; sleep 0.4; xdotool click 1; sleep 1.8
+xdotool mousemove --sync 1496 36; sleep 0.4; xdotool click 1
+# same wait, in reverse: the lock step ends on the gate, so poll for the card's
+# own heading rather than a fixed 1.8s
+for i in $(seq 1 20); do
+  sleep 1
+  scrot /tmp/probe-relock-${N}.png
+  t=$(tesseract /tmp/probe-relock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Sign in")
+  if [ "$t" -ge 1 ]; then echo "  gate visible after ${i}s"; break; fi
+done
 scrot "$S/30-login-again.png"
 bash /tmp/vm_ocr_one.sh "$S/30-login-again.png" | head -6
 
