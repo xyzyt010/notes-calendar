@@ -9,7 +9,7 @@ import {
     IconChevronUp, IconChevronDown, IconDownload, IconExternalLink, IconDroplet,
 } from "../../shared-ui/icons.slint";
 import {
-    WebIconPin, WebIconPushPin, WebIconStar, WebIconArchive, WebIconTrash,
+    WebIconPin, WebIconPushPin, WebIconStar, WebIconArchive, WebIconTrash, WebIconX,
 } from "../../shared-ui/web-icons.slint";
 import {
     IconButton, FolderData, NoteImageData, ChecklistItemData, TextButton, NoteCheckBox,
@@ -341,7 +341,12 @@ export component EditorPane inherits Rectangle {
 
                             Text { text: tag; font-size: 11.5px; font-weight: 600; color: Theme.accent; vertical-alignment: center; }
 
-                            IconButton { size: 20px; clicked => { root.tag-removed(tag); } IconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
+                            // notes.html:514 - the tag chip's X is a 12x12 svg with NO viewBox, so
+                                        // Chrome's viewport clips a 24-unit stroke path to a ~6px corner
+                                        // tick. It is still two 2px hairlines, not the filled Material wedge
+                                        // IconX draws: the native's 14-unit solid cross weighed about 3x the
+                                        // web's ink on every tag of every note.
+                                        IconButton { size: 20px; clicked => { root.tag-removed(tag); } WebIconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
 
                         }
 
@@ -653,12 +658,12 @@ export component EditorPane inherits Rectangle {
 
                     font-weight: 600;
 
-                    // Web .save-state { transition: all } - the label fades
-                    // between --text-faint (Saving…) and #9ad3a8 (Saved)
-                    // instead of popping.
+                    // Web .save-state (notes.html:99) declares NO transition - only the two
+                    // colour classes (notes.html:100,101). Chrome swaps the ink in one
+                    // frame; a 150ms cross-fade here painted a half-way blend of
+                    // #9ad3a8 and --text-faint on any capture taken while a keystroke's
+                    // save was still settling.
                     color: root.save-state == 2 ? #9ad3a8 : Theme.text-faint;
-
-                    animate color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
                     vertical-alignment: center;
 

@@ -29,9 +29,10 @@ component SwitcherButton inherits Rectangle {
     in-out property <bool> selected: false;
     callback clicked();
 
-    height: 34px;
+    // web .sw-btn (calendar.html:47): height:30px, padding:0 14px, r15
+    height: 30px;
     horizontal-stretch: 1;
-    border-radius: 17px;
+    border-radius: 15px;
     background: root.selected ? Theme.surface : transparent;
     drop-shadow-blur: root.selected ? 6px : 0px;
     drop-shadow-color: #00000030;
@@ -233,7 +234,8 @@ export component MainWindow inherits Window {
                             // y 7/12/17, width 2, round caps.  The Material
                             // IconMenu is three FILLED 18x2 bars at y 6-8/11-13/
                             // 16-18: different length, ends and weight.
-                            WebIconMenu { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // calendar.html:39 - every topbar .iconbtn svg is 19x19
+                            WebIconMenu { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
                         }
                         // .logo: 25px accent glyph, 9px gap, "Calendar" 19px/600
                         // (calendar.html:41-43).  The native used the notes
@@ -276,22 +278,40 @@ export component MainWindow inherits Window {
                         prevBtn := IconButton {
                             size: 40px;
                             clicked => { root.nav-previous(); }
-                            IconChevronLeft { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // calendar.html:203-204 - STROKED polylines
+                            // "15 18 9 12 15 6" / "9 18 15 12 9 6" at 19x19 with
+                            // stroke-width 2 and round caps. The filled Material
+                            // IconChevronLeft/Right are different artwork (a solid
+                            // wedge, no open V), which is why the native chevrons
+                            // measured mean d 85 against the deployed app.
+                            WebIconChevronLeft { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
                         }
                         nextBtn := IconButton {
                             size: 40px;
                             clicked => { root.nav-next(); }
-                            IconChevronRight { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // calendar.html:204 - stroked "9 18 15 12 9 6", 19x19, sw 2, round caps
+                            WebIconChevronRight { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
                         }
-                        dateTitle := Text {
+                        // calendar.html:45 - .date-title { font-size:18px; font-weight:600;
+                        // padding:0 8px; min-width:170px }.  Text has no padding, so the
+                        // 8px insets are a wrapping layout's; the box stays 170px wide
+                        // and the title sits 8px inside it.
+                        HorizontalLayout {
                             min-width: 170px;
-                            text: root.date-title;
-                            font-size: 18px;
-                            font-weight: 600;
-                            color: Theme.text;
-                            vertical-alignment: center;
-                            wrap: no-wrap;
-                            overflow: elide;
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                dateTitle := Text {
+                                    text: root.date-title;
+                                    font-size: 18px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    wrap: no-wrap;
+                                    overflow: elide;
+                                }
+                            }
                         }
 
                         // web .spacer { flex:1 }
@@ -346,7 +366,8 @@ export component MainWindow inherits Window {
                         logoutBtn := IconButton {
                             size: 40px;
                             clicked => { root.logout(); }
-                            WebIconLogout { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                            // calendar.html:39 - 19x19
+                            WebIconLogout { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
                         }
                     }
                 }
@@ -376,8 +397,14 @@ export component MainWindow inherits Window {
                             spacing: 4px;
 
                             // ===== Mini month =====
+                            // web .mini is CONTENT-height, not fixed: 1px top border +
+                            // 10px pad-top + 30px .mini-head + .mini-wd (9.5px label with
+                            // margin 2px 0) + 6 x 26px .mini-day + 12px pad-bottom +
+                            // 1px bottom border = 225px. The native hard-set 232px, which
+                            // pushed MY CALENDARS, the rows and UPCOMING 7px low on top of
+                            // the 8px margin-bottom the native never drew.
                             Rectangle {
-                                height: 232px;
+                                height: 225px;
                                 border-radius: Theme.r-lg;
                                 background: Theme.surface;
                                 border-width: 1px;
@@ -462,17 +489,25 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
+                            // Calendar sidebar column gap (calendar.html:54) is 4px and flexbox adds
+                            // margin on top of the gap, so the visual gap between the mini
+                            // card's bottom and MY CALENDARS's top is
+                            // 8 (margin-bottom) + 4 (gap) + 2 (the header's own
+                            // margin-top:2px) = 14px. A single spacer inside a 4px-spaced
+                            // column yields 4 + H + 4, so H = 6.
+                            Rectangle { height: 6px; }
 
                             // ===== My calendars =====
+                            // calendar.html:230 - .side-header { height:28px; padding:0 8px }
                             HorizontalLayout {
-                                height: 30px;
-                                padding-left: 6px;
-                                padding-top: 2px;
+                                height: 28px;
+                                padding-left: 8px;
+                                padding-right: 8px;
                                 Text { text: "MY CALENDARS"; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
                             }
                             for cal in root.calendars:
                                 calRow := TouchArea {
-                                    // web .cal-row { height:34px }
+                                    // web .cal-row { height:34px; padding:0 8px; gap:9px }
                                     height: 34px;
                                     clicked => { root.calendar-toggled(cal.id); }
                                     Rectangle {
@@ -480,7 +515,7 @@ export component MainWindow inherits Window {
                                         background: calRow.has-hover ? Theme.surface-2 : transparent;
                                     }
                                     HorizontalLayout {
-                                        x: 6px;
+                                        x: 8px;
                                         y: 0;
                                         width: 100%;
                                         height: 100%;
@@ -497,19 +532,29 @@ export component MainWindow inherits Window {
                                             if cal.visible:
                                                 VerticalLayout { alignment: center; HorizontalLayout { alignment: center; WebIconCheck { stroke-color: Theme.on-accent; preferred-width: 11px; preferred-height: 11px; } } }
                                         }
-                                        Rectangle { width: 8px; height: 8px; border-radius: 4px; background: cal.color; y: 12px; }
-                                        Text { text: cal.name; font-size: 12.5px; color: cal.visible ? Theme.text : Theme.text-faint; vertical-alignment: center; horizontal-stretch: 1; }
+                                        // calendar.html:80 - .cal-dot { width:9px; height:9px }
+                                        Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: cal.color; y: 12px; }
+                                        // calendar.html:79 - the name keeps --text even
+                                        // when the calendar is hidden; only the
+                                        // checkbox grays out (the CSS dims the row
+                                        // with .cal-row label colour, not greying).
+                                        Text { text: cal.name; font-size: 12.5px; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
                                         Text { text: cal.count; font-size: 11px; color: Theme.text-faint; vertical-alignment: center; }
                                     }
                                 }
 
                             // ===== Upcoming =====
+                            // calendar.html:233 - .side-header with the inline
+                            // style="margin-top:6px" overriding the CSS's 2px. The visual
+                            // gap is 6 + 4 (column gap) = 10, so a single spacer in the
+                            // 4px-spaced column is H = 2.
                             HorizontalLayout {
-                                height: 30px;
-                                padding-left: 6px;
-                                padding-top: 6px;
+                                height: 28px;
+                                padding-left: 8px;
+                                padding-right: 8px;
                                 Text { text: "UPCOMING"; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
                             }
+                            Rectangle { height: 2px; }
                             for ev in root.upcoming:
                                 evRow := TouchArea {
                                     height: 42px;
@@ -518,8 +563,9 @@ export component MainWindow inherits Window {
                                         border-radius: Theme.r-md;
                                         background: evRow.has-hover ? Theme.surface-2 : transparent;
                                     }
+                                    // web .up-item { padding:7px 8px; gap:9px } (calendar.html:83)
                                     HorizontalLayout {
-                                        x: 6px;
+                                        x: 8px;
                                         y: 0;
                                         width: 100%;
                                         height: 100%;
@@ -531,7 +577,8 @@ export component MainWindow inherits Window {
                                         VerticalLayout {
                                             spacing: 1px;
                                             Text { text: ev.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
-                                            Text { text: ev.time-label; font-size: 10.5px; color: Theme.text-faint; }
+                                            // calendar.html:87 - .up-time { font-size:10px }
+                                            Text { text: ev.time-label; font-size: 10px; color: Theme.text-faint; }
                                         }
                                     }
                                 }
@@ -552,7 +599,7 @@ export component MainWindow inherits Window {
                                 padding-left: 6px;
                                 padding-top: 6px;
                                 Text {
-                                    text: "Local-first · Private · All your calendars";
+                                    text: "Local-first · Private";
                                     font-size: 10.5px;
                                     color: Theme.text-faint;
                                 }
@@ -644,7 +691,7 @@ export component MainWindow inherits Window {
                         padding-right: 16px;
                         spacing: 8px;
                         Text {
-                            text: "Local-first · Private · All your calendars";
+                            text: "Local-first · Private";
                             font-size: 10.5px;
                             color: Theme.text-faint;
                             vertical-alignment: center;

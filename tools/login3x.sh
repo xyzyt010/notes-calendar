@@ -99,13 +99,26 @@ done
 # login card at mean 9.201 against a published 1.390, with byte-identical frames
 # in every other round.  Poll tesseract for the one string that only the board
 # has, exactly as views.sh / states2.sh / vfyC_nativecap.sh already do.
-for i in $(seq 1 25); do
-  sleep 1
-  scrot /tmp/probe-unlock-${N}.png
-  t=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Search your notes")
-  if [ "$t" -ge 1 ]; then echo "  board visible after ${i}s"; break; fi
+#
+# The poll is RETRIED, not just extended: round 520 reproduced the old failure
+# (board never confirmed, frame md5 identical to the login card) once in five
+# runs, so waiting longer would only have delayed the wrong capture.  Each retry
+# re-focuses the password field and re-submits, which is what a human does.
+BOARD_OK=""
+for pass in 1 2 3; do
+  for i in $(seq 1 12); do
+    sleep 1
+    scrot /tmp/probe-unlock-${N}.png
+    t=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Search your notes")
+    if [ "$t" -ge 1 ]; then BOARD_OK="yes"; echo "  board visible (pass $pass) after ${i}s"; break; fi
+  done
+  [ -n "$BOARD_OK" ] && break
+  echo "  board not confirmed on pass $pass - re-submitting"
+  xdotool mousemove --sync 767 503 click 1; sleep 0.6
+  xdotool key Tab; sleep 0.3
+  type_pw "$PW"
 done
-[ "${i:-25}" -ge 25 ] && echo "  WARNING: board not confirmed, capturing anyway"
+[ -z "$BOARD_OK" ] && echo "  WARNING: board never confirmed"
 scrot "$S/20-app.png"
 bash /tmp/vm_ocr_one.sh "$S/20-app.png" | head -8
 

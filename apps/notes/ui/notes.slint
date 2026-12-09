@@ -14,7 +14,7 @@ import {
     NoteImageData, ChecklistItemData, GraphNodeData, GraphLinkData, DoodleStrokeData,
 } from "../../shared-ui/components.slint";
 import { WebIconMenu, WebIconPlus, WebIconLogout, WebIconStar, WebIconFile,
-        WebIconPin, WebIconArchive, WebIconTrash } from "../../shared-ui/web-icons.slint";
+        WebIconPin, WebIconArchive, WebIconTrash, WebIconFolder, WebIconTag } from "../../shared-ui/web-icons.slint";
 import { NoteListPanel } from "note-grid.slint";
 import { EditorPane } from "editor.slint";
 import { NewNoteComposer } from "composer.slint";
@@ -85,7 +85,7 @@ component DrawerMenu inherits VerticalLayout {
             meta: tag.meta;
             selected: root.active-tag == tag.name;
             clicked => { root.tag-selected(tag.name); }
-            IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+            WebIconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
         }
     SidebarRow { labels: true; label: Theme.dark ? "Light" : "Dark"; meta: ""; clicked => { root.toggle-theme(); } IconMoon { stroke-color: Theme.text-dim; preferred-width: 17px; preferred-height: 17px; } }
     Divider {}
@@ -791,7 +791,8 @@ export component MainWindow inherits Window {
                                     padding-left: (root.rail-expanded ? 13px : 10px) - (Theme.web-exact ? 1px : 0px);
                                     padding-right: (root.rail-expanded ? 14px : 10px) - (Theme.web-exact ? 2px : 0px);
                                     padding-top: root.rail-expanded ? 12px : 6px;
-                                    padding-bottom: 10px;
+                                    // notes.html:54 - .sidebar { padding:12px } on all four sides
+                                    padding-bottom: 12px;
                             spacing: Theme.web-exact ? 0px : 2px;
 
                                     // Web .sidebar has no head row: it starts with the
@@ -838,7 +839,8 @@ export component MainWindow inherits Window {
             show-delete: true;
             clicked => { root.folder-selected(folder.id); }
             delete => { root.delete-folder(folder.id); }
-            IconFolder { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
+            // notes.html:60 - .side-row svg is 17x17 for every row
+            WebIconFolder { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
         }
     
                                             spacing: Theme.web-exact ? 0px : 2px;
@@ -902,7 +904,7 @@ if !Theme.web-exact:
                                                             meta: tag.meta;
                                                             selected: root.active-tag == tag.name;
                                                             clicked => { root.tag-selected(tag.name); }
-                                                            IconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                                            WebIconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
                                                         }
                                                     // Native extra; the web sidebar has no theme row. It was
                                                     // clipped by the Flickable viewport here (empty 52px band), so

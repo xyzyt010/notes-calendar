@@ -36,7 +36,7 @@ export component LoginOverlay inherits Rectangle {
     in property <string> pass-mask: "";
     in property <length> pass-caret-off: 0px;
     in-out property <string> error: "";
-    private property <bool> sign-hover: signTa.has-hover;
+    // NO sign-hover: calendar.html:30 has no :hover rule on .login-card button.
 
     callback sign-in();
     callback forgot();
@@ -132,7 +132,10 @@ export component LoginOverlay inherits Rectangle {
                         background: Theme.surface-2;
                         border-width: 1px;
                         border-color: userInput.has-focus ? Theme.accent : transparent;
-                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // NO animate here. calendar.html:29 declares NO transition on
+                        // .login-card input, so Chrome snaps the ring in one frame; a
+                        // 150ms fade here painted a half-drawn ring on any capture taken
+                        // in the first frames after a launch.
                         // Chrome's own caret: measured on the deployed app at
                         // device x 594, rows 428..453 — the input's 14px text
                         // origin (apps/notes/ui/login.slint carries the same
@@ -170,7 +173,7 @@ export component LoginOverlay inherits Rectangle {
                         background: Theme.surface-2;
                         border-width: 1px;
                         border-color: passInput.has-focus ? Theme.accent : transparent;
-                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // NO animate - calendar.html:29 has no transition on the inputs.
                         // the dots Chrome draws, then its caret after them
                         passInput := TextInput {
                             x: 15px;
@@ -203,11 +206,15 @@ export component LoginOverlay inherits Rectangle {
                     Rectangle { height: 12px; }
 
                     // Sign in
+                    // calendar.html:30 gives .login-card button NO :hover rule and NO
+                    // transition at all - unlike notes.html:31, which has BOTH. So this
+                    // button is flat in the calendar and the native must not tint or
+                    // fade it; a resting cursor over the card painted #bcdbff where the
+                    // deployed app keeps #aecbfa.
                     Rectangle {
                         height: 44px;
                         border-radius: 12px;
-                        background: sign-hover ? #bcdbff : Theme.accent;
-                        animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        background: Theme.accent;
                         signTa := TouchArea { mouse-cursor: pointer; clicked => { root.sign-in(); } }
                         HorizontalLayout {
                             alignment: center;
@@ -215,7 +222,7 @@ export component LoginOverlay inherits Rectangle {
                                 text: "Sign in";
                                 font-size: 14.5px;
                                 font-weight: 700;
-                                color: sign-hover ? #0c3677 : Theme.on-accent;
+                                color: Theme.on-accent;
                                 vertical-alignment: center;
                             }
                         }

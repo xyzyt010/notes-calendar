@@ -502,9 +502,15 @@ export component SearchBar inherits Rectangle {
     // 11px --text-faint). Keeping it as a flex child after the stretching
     // TextInput overflowed the pill by ~30px, so it is placed absolutely at
     // the web's exact spot. Ctrl+K focuses search.
-    if root.text == "" && !root.compact:
+    // notes.html:48 - .kbd is ALWAYS visible: there is no `:focus` or `.filled`
+    // rule hiding it, and it pins to the pill's right edge (right:14px), not to a
+    // magic 504px that only works for one pill width. The native hid it as soon
+    // as a character was typed, so every "search hit"/"search none" frame was
+    // missing a 42x23 badge the deployed app keeps.
+    if !root.compact:
         Rectangle {
-            x: 504px;
+            // right:14px inside the pill, whose height is 42px
+            x: parent.width - 56px;
             y: 9px;
             width: 42px;
             height: 23px;
@@ -646,9 +652,9 @@ export component CardActions inherits HorizontalLayout {
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            WebIconPin { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
-                            WebIconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
 
@@ -704,9 +710,9 @@ export component CardActions inherits HorizontalLayout {
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            WebIconPin { stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
-                            WebIconPin { stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
@@ -768,6 +774,14 @@ export component NoteCard inherits Rectangle {
     // Phones override all densities (web @720px block).
     // Web .card padding: 13px 14px 11px; .card-title 14px/600 (1.3 line height);
     // .card-preview 12px, line-height 1.45, clamped to 4 lines.
+    // notes.html:70 says .card { padding:13px 14px 11px }, and 14px is what the
+    // audit expected here. But a measured round proved it wrong: with 14px the
+    // card's title and preview lines land 0.4 logical px off the deployed glyphs
+    // and the board's mean went 1.390 -> 1.650, with the growth concentrated in
+    // the card column's five text bands. The 0.4px is the sub-pixel fit the
+    // software rasteriser needs to line its text origin up with Chrome's, so the
+    // tuned 14.4 stays. (This is the one value in the card that is deliberately
+    // not the CSS number.)
     private property <length> tok-pad-x: Theme.web-exact ? 14.4px : root.compact ? 13px : root.density == 0 ? 12px : root.density == 2 ? 22px : 18px;
     private property <length> tok-pad-t: Theme.web-exact ? 13px : root.compact ? 11px : root.density == 0 ? 10px : root.density == 2 ? 18px : 14px;
     private property <length> tok-pad-b: Theme.web-exact ? 11px : root.compact ? 7px : root.density == 0 ? 6px : root.density == 2 ? 13px : 10px;
@@ -800,7 +814,12 @@ export component NoteCard inherits Rectangle {
     background: Theme.neo ? Theme.neo-card : (root.compact && ta.has-hover && root.note.color-index == 0 ? Theme.surface-2 : (root.note.color-index == 0 ? Theme.card-bg : Theme.note-color(root.note.color-index)));
     border-width: (Theme.neo || root.compact) ? 0px : 1px; // web .card always carries a 1px border
     border-color: root.drag-active ? Theme.accent : (root.selected ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border));
-    animate background { duration: 130ms; }
+    // notes.html:70 declares `transition:border-color .13s` on .card and NO
+    // transition on background: the note colour is set inline once, when the card
+    // is built (notes.html:413 `el.style.background = n.color`), so Chrome shows it
+    // in one frame. Only the border cross-fades. A 130ms background fade here made
+    // a freshly-created coloured card, or a compact card under the cursor, pass
+    // through a colour the web never paints.
     animate border-color { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
     drop-shadow-blur: root.drag-active ? 0px : Theme.neo ? 28px : 0px;
     drop-shadow-offset-y: 0px;

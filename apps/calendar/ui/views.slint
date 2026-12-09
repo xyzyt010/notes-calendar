@@ -28,12 +28,11 @@ export component TimelineView inherits Rectangle {
         // Web .allday-strip is ALWAYS rendered (renderDayView appends it
         // unconditionally): min-height 36px, padding 5px 8px, gap 6px,
         // border-bottom 1px, and NO background - the "ALL DAY" label is
-        // 10px/700 --text-faint with 1px letter-spacing.  The native hid it
-        // whenever there were no all-day events and filled it with
-        // Theme.surface, so an empty day lost a 45-device-px band the web
-        // always shows, and painted a fill it does not.
+        // calendar.html:130 - .allday-strip { min-height:36px } with 5px 8px
+        // padding. The native hard-set 42px, so every day/week frame carried a
+        // 6px band the deployed app does not have, shifting the time grid down.
         Rectangle {
-            height: 42px;
+            height: 36px;
             Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
             HorizontalLayout {
                 padding-left: 8px;
@@ -91,8 +90,10 @@ export component TimelineView inherits Rectangle {
                                 VerticalLayout {
                                     alignment: center;
                                     spacing: 1px;
-                                    Text { text: column.day.label; font-size: 10.5px; font-weight: 700; letter-spacing: 0.8px; color: column.day.today ? Theme.accent : Theme.text-faint; horizontal-alignment: center; }
-                                    Text { text: column.day.day-num; font-size: 15px; font-weight: 600; color: column.day.today ? Theme.accent : Theme.text; horizontal-alignment: center; }
+                                    // calendar.html:112-114 - .wd 9.5px/700 letter-spacing 1px; .dn 15px/500
+                                    // (700 only for .today) inside a 30x30 circle.
+                                    Text { text: column.day.label; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; color: column.day.today ? Theme.accent : Theme.text-faint; horizontal-alignment: center; }
+                                    Text { text: column.day.day-num; font-size: 15px; font-weight: column.day.today ? 700 : 500; color: column.day.today ? Theme.on-accent : Theme.text; horizontal-alignment: center; }
                                 }
                             }
                         }
@@ -337,7 +338,14 @@ export component MonthView inherits Rectangle {
                                 text: dayCell.day-num;
                                 font-size: 12px;
                                 font-weight: dayCell.today ? 700 : 500;
-                                color: dayCell.outside ? Theme.text-faint : (dayCell.today ? Theme.accent : Theme.text);
+                                // web .day-cell.outside { opacity:0.35 } dims the WHOLE
+                                // cell; it does NOT also switch the day number's colour -
+                                // .daynum only ever changes for .today (color:var(--accent)).
+                                // The native applied text-faint on top of the 0.35 opacity,
+                                // which double-dimmed the outside numbers to #303235 where
+                                // the deployed app measures #5d5e60 (--text #e8eaed at 0.35
+                                // over --bg #131314).  Keep one dim: the opacity.
+                                color: dayCell.today ? Theme.accent : Theme.text;
                                 horizontal-alignment: left;
                                 vertical-alignment: center;
                             }
