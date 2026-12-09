@@ -20,6 +20,7 @@ import {
 } from "models.slint";
 import { ReminderOption, EventColor } from "dialog.slint";
 import { EventDialog } from "dialog.slint";
+import { LoginOverlay } from "login.slint";
 
 
 // ============ SwitcherButton (segmented control) ============
@@ -100,6 +101,11 @@ export component MainWindow inherits Window {
 
     // Event dialog
     in-out property <bool> show-dialog: false;
+    /// The web's #login gate: visible until sign-in, and again after sign-out.
+    in-out property <bool> signed-in: false;
+    in-out property <string> login-error: "";
+    in-out property <string> login-username: "admin";
+    in-out property <string> login-password: "";
     in-out property <bool> dialog-editing: false;
     in-out property <string> dialog-title;
     /// The web's .modal-row DATE shows <input type="date> as "DD/MM/YYYY".
@@ -149,9 +155,11 @@ export component MainWindow inherits Window {
     callback calendar-picked(int);
     callback recurrence-picked(int);
     callback toggle-theme();
-    // Web #logoutBtn: the deployed calendar's topbar ends with a sign-out
-    // button.  The calendar has no session and no login screen to return to,
-    // so this is parity-only chrome; see apps/calendar/src/lib.rs.
+    // Web #login / #logoutBtn: the deployed calendar gates the WHOLE app behind
+    // a login card and returns to it on sign-out (calendar.html:314-321).  The
+    // native had no gate at all, so its very first screen was one the web never
+    // shows; and its sign-out button led nowhere.
+    callback sign-in();
     callback logout();
     callback toggle-all-day();
     callback dismiss-reminder();
@@ -171,6 +179,11 @@ export component MainWindow inherits Window {
     }
 
     app := Rectangle {
+        // Web #app is `display:none` until the login succeeds (calendar.html:318
+        // `if (r.ok) boot();`), so the gate is the app's first and only screen
+        // until it is dismissed.  The native mounted straight into the calendar,
+        // which is a frame the deployed app never shows.
+        visible: root.signed-in;
         width: 100%;
         height: 100%;
         background: Theme.bg;
@@ -705,4 +718,16 @@ export component MainWindow inherits Window {
                 message: root.toast-message;
             }
     }
+
+    // ============ LOGIN GATE ============
+    // Outside `app`, because the web's #login sits over #app (which is
+    // display:none), not inside it — and it has the higher z-index (10 vs the
+    // app's own stacking), so it is the last child here.
+    if !root.signed-in:
+        LoginOverlay {
+            username <=> root.login-username;
+            password <=> root.login-password;
+            error: root.login-error;
+            sign-in => { root.sign-in(); }
+        }
 }

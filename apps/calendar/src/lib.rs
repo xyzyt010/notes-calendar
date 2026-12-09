@@ -1032,15 +1032,39 @@ pub fn run_ui() -> anyhow::Result<()> {
             save_config(&st.borrow());
         });
     }
-    // Web #logoutBtn sits at the right end of the topbar and exists here so the
-    // frame matches the deployed app pixel for pixel.  The calendar has no
-    // session to end and no login screen to fall back to (it holds no
-    // credentials - everything is in the local calendar.db), so there is
-    // nothing for a sign-out to do; the click is recorded rather than faked
-    // with a state change that would diverge from the web's behaviour.
-    ui.on_logout(move || {
-        eprintln!("[calendar] logout requested: no session to end (local-only app)");
-    });
+    // Web calendar.html:314-321: the login form does `if (r.ok) boot(); else
+    // err.textContent = 'Invalid credentials'`, and `#logoutBtn` calls
+    // `showLogin()`.  So the deployed calendar has exactly two transitions -
+    // boot on success, return to the gate on sign-out - and the native now has
+    // both.  There is no server here to authenticate against, so the gate
+    // reproduces the deployed app's SCREEN and records what it did rather than
+    // faking a round trip; the only failure the web can express locally (an
+    // empty password, which it refuses to submit at all) is the one the native
+    // can too.
+    {
+        let ui2 = ui.clone_strong();
+        ui.on_sign_in(move || {
+            let user = ui2.get_login_username().to_string();
+            let pass = ui2.get_login_password().to_string();
+            if pass.trim().is_empty() {
+                ui2.set_login_error("Invalid credentials".into());
+                return;
+            }
+            ui2.set_login_error(SharedString::new());
+            ui2.set_signed_in(true);
+            eprintln!("[calendar] sign-in user={} pass_len={} (local-only: no session to end)",
+                      user, pass.len());
+        });
+    }
+    {
+        let ui2 = ui.clone_strong();
+        ui.on_logout(move || {
+            ui2.set_signed_in(false);
+            ui2.set_login_password(SharedString::new());
+            ui2.set_login_error(SharedString::new());
+            eprintln!("[calendar] sign-out: back to the login gate (#logoutBtn)");
+        });
+    }
     {
         let ui2 = ui.clone_strong();
         let st = state.clone();

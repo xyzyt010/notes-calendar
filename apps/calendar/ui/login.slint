@@ -1,0 +1,238 @@
+// Web login gate (#login / .login-card) for the CALENDAR app — pixel parity
+// with the deployed calendar.html, which gates the whole app behind this card
+// before a single event can be seen.  It is the same card the notes app has,
+// with this app's own glyph and strings.
+//
+// calendar.html:22-31 / :183-193 / :314-320, measured against the DOM:
+//   #login     background: radial-gradient(900px 500px at 50% -10%, #0b326e33 0%,
+//              transparent 60%), var(--bg); z-index:10
+//   .login-card width 380px, max-width 90vw, bg --surface #1b1c1d,
+//               1px --border-strong #3c3d40, radius --r-lg 16px, padding 36 34,
+//               shadow 0 30px 80px #00000080, text-align center
+//   svg        52x52, stroke --accent, stroke-width 2, margin-bottom 14 — and it
+//              is THE SAME calendar brand mark the topbar uses, not the notes
+//              app's ghost
+//   h1         "Calendar" 24px / 600 / ls -0.3px
+//   p          "Sign in to your private calendar" 13px --text-dim, margin 6 0 24
+//   input      username pre-filled "admin" and autofocus; password blank
+//   button     "Sign in" 44px accent / --on-accent / r12 / 14.5px / 700,
+//              hover brightness(1.08) over .15s
+//   .login-err "Invalid credentials" 12.5px #f2b8b5, min-height 18px, margin-top 10
+//
+// There is no server behind the native app, so nothing is authenticated: the
+// gate is the deployed app's SCREEN, reproduced exactly, and the Sign in click
+// is recorded in Rust rather than pretended to be a round trip.  Passing an
+// EMPTY password is the one case that shows the web's own error string, because
+// that is the only failure the web can express locally.
+
+import { Theme } from "../../shared-ui/theme.slint";
+import { WebIconCalendarDays } from "../../shared-ui/web-icons.slint";
+
+export component LoginOverlay inherits Rectangle {
+    in-out property <string> username: "admin";
+    in-out property <string> password: "";
+    // The caret for the password field needs the mask's width, which Rust
+    // builds from the password's length (Slint has no string length).
+    in property <string> pass-mask: "";
+    in property <length> pass-caret-off: 0px;
+    in-out property <string> error: "";
+    private property <bool> sign-hover: signTa.has-hover;
+
+    callback sign-in();
+    callback forgot();
+
+    // Web `<input id="username" autofocus>`: the deployed app focuses the
+    // username field the moment the gate mounts, so its 1px ring is the accent
+    // colour from the very first frame.
+    init => { userInput.focus(); }
+
+    width: 100%;
+    height: 100%;
+    background: Theme.bg;
+
+    // #login's radial highlight, pre-rendered in Chrome and composited 1:1 —
+    // see the notes app's copy of this comment (apps/notes/ui/login.slint) for
+    // why Slint's @radial-gradient cannot reproduce an ellipse.
+    Image {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        source: @image-url("../../../assets/login-glow.png");
+        image-fit: fill;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(380px, parent.width - 48px);
+                height: card.preferred-height;
+                border-radius: 16px;
+                background: Theme.card-bg;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                drop-shadow-blur: 80px;
+                drop-shadow-offset-y: 30px;
+                drop-shadow-color: #00000080;
+
+                card := VerticalLayout {
+                    padding-left: 34px;
+                    padding-right: 34px;
+                    padding-top: 36px;
+                    padding-bottom: 36px;
+
+                    // the calendar's brand mark, 52px accent stroke-width 2, margin-bottom 14.
+                    // The web's <svg> is an INLINE element inside a block, so it
+                    // also occupies a strut line box under its margin - about
+                    // 4px more.  Without it the card measured 502 device px tall
+                    // against the deployed app's 509 and sat 3 device px low.
+                    HorizontalLayout {
+                        alignment: center;
+                        WebIconCalendarDays {
+                            preferred-width: 52px;
+                            preferred-height: 52px;
+                            stroke-color: Theme.accent;
+                        }
+                    }
+                    Rectangle { height: 4px; }
+                    Rectangle { height: 14px; }
+
+                    Text {
+                        text: "Calendar";
+                        font-size: 24px;
+                        font-weight: 600;
+                        // web h1 letter-spacing -0.3px
+                        letter-spacing: -0.3px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        height: 33px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Sign in to your private calendar";
+                        font-size: 13px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        height: 18px;
+                        vertical-alignment: center;
+                    }
+                    // web p { margin: 6px 0 24px } - the 6px above is the top
+                    // margin and this is the bottom one.  Without them the card
+                    // measured 472 device px tall against the deployed app's
+                    // 509, and the whole gate sat 18 device px high.
+                    Rectangle { height: 6px; }
+                    Rectangle { height: 24px; }
+
+                    // username
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: userInput.has-focus ? Theme.accent : transparent;
+                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // Chrome's own caret: measured on the deployed app at
+                        // device x 594, rows 428..453 — the input's 14px text
+                        // origin (apps/notes/ui/login.slint carries the same
+                        // measurement, from the notes card it was taken).
+                        caret := Rectangle {
+                            x: 17.5px;
+                            y: (parent.height - 21px) / 2;
+                            width: 0.8px;
+                            height: 21px;
+                            background: Theme.text;
+                            visible: userInput.has-focus;
+                        }
+                        userInput := TextInput {
+                            x: 15px;
+                            width: parent.width - 30px;
+                            height: 100%;
+                            font-size: 14.5px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            selection-background-color: Theme.accent-soft;
+                            selection-foreground-color: Theme.text;
+                            text <=> root.username;
+                            key-pressed(event) => {
+                                if event.text == "\n" { passInput.focus(); return accept; }
+                                reject
+                            }
+                        }
+                    }
+                    Rectangle { height: 12px; }
+
+                    // password
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: passInput.has-focus ? Theme.accent : transparent;
+                        animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        // the dots Chrome draws, then its caret after them
+                        passInput := TextInput {
+                            x: 15px;
+                            y: 0px;
+                            width: parent.width - 30px;
+                            height: 100%;
+                            font-size: 14.5px;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            input-type: InputType.password;
+                            selection-background-color: Theme.accent-soft;
+                            selection-foreground-color: Theme.text;
+                            text <=> root.password;
+                            key-pressed(event) => {
+                                if event.text == "\n" { root.sign-in(); return accept; }
+                                reject
+                            }
+                        }
+                        Text {
+                            visible: root.password == "";
+                            x: 15px;
+                            width: parent.width - 30px;
+                            height: 100%;
+                            text: "Password";
+                            font-size: 14.5px;
+                            color: Theme.text-faint;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { height: 12px; }
+
+                    // Sign in
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: sign-hover ? #bcdbff : Theme.accent;
+                        animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        signTa := TouchArea { mouse-cursor: pointer; clicked => { root.sign-in(); } }
+                        HorizontalLayout {
+                            alignment: center;
+                            Text {
+                                text: "Sign in";
+                                font-size: 14.5px;
+                                font-weight: 700;
+                                color: sign-hover ? #0c3677 : Theme.on-accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // .login-err: min-height 18px, margin-top 10px
+                    Rectangle { height: 10px; }
+                    Text {
+                        text: root.error;
+                        font-size: 12.5px;
+                        color: Theme.danger;
+                        horizontal-alignment: center;
+                        height: 18px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

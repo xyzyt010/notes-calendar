@@ -75,6 +75,21 @@ python3 /tmp/vfyC_clean_db.py "$DATA/yellod/Calendar/calendar.db" --clean
 
 # ---- relaunch: seeded=true, so nothing is re-created ----
 WID=$(launch)
+# ---- the login gate: the deployed calendar's FIRST screen ----
+# calendar.html:318 boots the app only after a successful POST, so #login is
+# what the deployed app shows until then.  The native gates on it too now, so
+# the frame is captured here and the harness signs in afterwards - otherwise
+# every later view-switch click lands on the gate's inert overlay and all seven
+# frames come out as the same picture (which is exactly what round 320 did).
+scrot "$S/00-login-gate.png"
+# The username field is pre-filled "admin" AND autofocused, so typing without
+# moving focus puts the password in the USERNAME field and Return then just
+# advances to the password field (the gate's own key handler does that) - which
+# is what round 321 did, leaving every later frame a picture of the gate.
+# Tab is Slint's own focus order, so it moves to the password field.
+xdotool key Tab; sleep 0.5
+xdotool type "parity-pass"; sleep 0.6
+xdotool key Return; sleep 2.5
 # wait for the month grid to be on screen
 for i in $(seq 1 15); do
   sleep 1
