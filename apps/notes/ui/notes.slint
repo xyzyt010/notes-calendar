@@ -10,7 +10,7 @@ import {
 } from "../../shared-ui/icons.slint";
 import {
     SearchBar, IconButton, SidebarRow, RailRow, Divider, ConfirmDialog,
-    Toast, NoteData, FolderData, TagData, TextButton, EmptyState,
+    NoteData, FolderData, TagData, TextButton, EmptyState,
     NoteImageData, ChecklistItemData, GraphNodeData, GraphLinkData, DoodleStrokeData,
 } from "../../shared-ui/components.slint";
 import { WebIconMenu, WebIconPlus, WebIconLogout, WebIconStar, WebIconFile,
@@ -2057,13 +2057,15 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         cancelled => { root.show-empty-trash = false; }
                     }
 
-                if root.toast-visible:
-                    Toast {
-                        width: max(220px, self.preferred-width);
-                        x: (app.width - self.width) / 2;
-                        y: app.height - 80px;
-                        message: root.toast-message;
-                    }
+                // NO TOAST HERE. Neither notes.html nor calendar.html contains
+                // any toast, snackbar or transient notification - grep -ci
+                // toast on both deployed files returns 0 - so the native 48px
+                // Toast was a component the web does not have, painted over a
+                // surface the web leaves empty. It sat on the audit
+                // visible-in-screenshot list (C8) and survived two releases
+                // because it is only reachable by triggering an action the parity
+                // captures never perform. The component itself stays in
+                // shared-ui for the non-web layouts; the invocation does not.
             }
     }
 

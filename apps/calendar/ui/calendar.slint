@@ -12,7 +12,7 @@ import {
     WebIconChevronLeft, WebIconChevronRight,
 } from "../../shared-ui/web-icons.slint";
 import {
-    IconButton, TextButton, SidebarRow, Divider, Toast, ConfirmDialog,
+    IconButton, TextButton, SidebarRow, Divider, ConfirmDialog,
 } from "../../shared-ui/components.slint";
 import { TimelineView, MonthView, YearView } from "views.slint";
 import {
@@ -728,14 +728,11 @@ export component MainWindow inherits Window {
                 cancelled => { root.show-delete = false; }
             }
 
-        // ============ TOAST ============
-        if root.toast-visible:
-            Toast {
-                width: 320px;
-                x: (app.width - self.width) / 2;
-                y: app.height - 66px;
-                message: root.toast-message;
-            }
+        // NO TOAST HERE - see the note in apps/notes/ui/notes.slint: neither
+        // deployed file has any toast, snackbar or transient notification, so
+        // this was a component the web does not have. The audit listed it as
+        // visible-in-screenshot (C8); it was never reachable in a parity
+        // capture because nothing the captures do triggers it.
     }
 
     // ============ LOGIN GATE ============
