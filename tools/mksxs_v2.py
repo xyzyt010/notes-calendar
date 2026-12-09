@@ -56,37 +56,37 @@ add("notes-03-states", "compact 900px breakpoint", "compact-900.png", "compact-9
 add("notes-04-editor", "editor open", "editor-open.png", "editor-open.png",
     "mean 1.847  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head pin hover", "head-pin.png", "head-pin.png",
-    "mean 2.059  %px>12 3.507  dx0 dy0")
+    "mean 1.847  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head favorite hover", "head-fav.png", "head-fav.png",
-    "mean 2.051  %px>12 3.504  dx0 dy0")
+    "mean 1.846  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head archive hover", "head-archive.png", "head-archive.png",
-    "mean 2.057  %px>12 3.507  dx0 dy0")
+    "mean 1.846  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head colour hover", "head-color.png", "head-color.png",
-    "mean 2.051  %px>12 3.503  dx0 dy0")
+    "mean 1.846  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head copy hover", "head-copy.png", "head-copy.png",
-    "mean 2.057  %px>12 3.507  dx0 dy0")
+    "mean 1.846  %px>12 3.373  dx0 dy0")
 add("notes-04-editor", "head trash hover", "head-trash.png", "head-trash.png",
-    "mean 2.050  %px>12 3.503  dx0 dy0")
+    "mean 1.846  %px>12 3.373  dx0 dy0")
 
 # ---------------- NOTES: search ----------------
 add("notes-05-search", "search focus", "search-focus.png", "search-focus.png",
-    "mean 2.958  %px>12 3.960  dx0 dy0", "the kbd badge is now always drawn")
+    "mean 2.955  %px>12 3.957  dx0 dy0", "the kbd badge is now always drawn")
 add("notes-05-search", "search hit", "search-hit.png", "search-hit.png",
-    "mean 2.911  %px>12 3.533  dx0 dy0")
+    "mean 2.906  %px>12 3.523  dx0 dy0")
 add("notes-05-search", "search none", "search-none.png", "search-none.png",
-    "mean 2.392  %px>12 2.775  dx0 dy0")
+    "mean 2.387  %px>12 2.766  dx0 dy0")
 
 # ---------------- NOTES: the popover ----------------
 add("notes-06-popover", "colour popover", "colorpop.png", "colorpop.png",
-    "mean 2.283  %px>12 3.784  dx0 dy0")
+    "mean 2.071  %px>12 3.650  dx0 dy0")
 add("notes-06-popover", "swatch hover", "swatch-hover.png", "swatch-hover.png",
-    "mean 2.300  %px>12 3.794  dx0 dy0")
+    "mean 2.088  %px>12 3.660  dx0 dy0")
 add("notes-06-popover", "copy flash", "copy-flash.png", "copy-flash.png",
-    "mean 3.035  %px>12 3.888  dx0 dy0")
+    "mean 1.867  %px>12 3.500  dx0 dy0")
 
 # ---------------- CALENDAR ----------------
 add("cal-01-gate-and-views", "login gate", "cal-00-login-gate.png", "cal-00-login-gate.png",
-    "mean 1.187  %px>12 0.992  dx0 dy-1", "logo 18 units wide; hover state removed")
+    "mean 1.136  %px>12 0.938  dx0 dy1", "logo 18 units wide; hover state removed")
 add("cal-01-gate-and-views", "month", "cal-10-month.png", "cal-10-month.png",
     "mean 2.054  %px>12 3.055  dx0 dy0", "was 2.298")
 add("cal-01-gate-and-views", "day", "cal-11-day.png", "cal-11-day.png",
@@ -102,11 +102,11 @@ add("cal-03-chrome", "sidebar collapsed", "cal-30-sidebar-toggled.png",
 add("cal-03-chrome", "today", "cal-40-today.png", "cal-40-today.png",
     "mean 1.894  %px>12 2.957  dx0 dy0", "was 2.137")
 add("cal-04-hovers", "today-btn hover", "hov-today-btn.png", "hov-today-btn.png",
-    "mean 2.120  %px>12 3.180  dx0 dy0")
+    "mean 1.877  %px>12 3.058  dx0 dy0")
 add("cal-04-hovers", "create-btn hover", "hov-create-btn.png", "hov-create-btn.png",
-    "mean 2.123  %px>12 3.174  dx0 dy0")
+    "mean 1.880  %px>12 3.051  dx0 dy0")
 add("cal-04-hovers", "week-day-col hover", "hov-week-day-col.png", "hov-week-day-col.png",
-    "mean 2.765  %px>12 5.899  dx-1 dy0")
+    "mean 2.515  %px>12 5.384  dx0 dy0")
 
 
 def font(sz):
