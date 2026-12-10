@@ -21,6 +21,23 @@ export component TimelineView inherits Rectangle {
     property <length> hour-height: 52px;
     property <length> ppm: root.hour-height / 60;
 
+    // ===== Event-block metrics, taken per view from calendar.html =====
+    // The web has TWO .event-block rules and they are not the same shape:
+    //   week (:126) left:2px right:2px  r6  padding 2px 6px  font 10px/600  time 9.5px
+    //   day  (:139) left:4px right:4px  r7  padding 3px 7px  font 11px/600  time 10px
+    // with border-left:3px rgba(0,0,0,.25) and color:#101418 in both.  The native
+    // drew one shape for both views (7px radius, 12px title, 10.5px time) and a
+    // 20px floor where the web floors at 18px (calendar.html:648,655).
+    property <length> blk-inset-x: root.week-mode ? 2px : 4px;
+    property <length> blk-pad-x: root.week-mode ? 6px : 7px;
+    property <length> blk-pad-y: root.week-mode ? 2px : 3px;
+    property <length> blk-radius: root.week-mode ? 6px : 7px;
+    property <length> blk-title-size: root.week-mode ? 10px : 11px;
+    property <length> blk-time-size: root.week-mode ? 9.5px : 10px;
+    // the border-left is a real border in the web, so the text starts AFTER it
+    property <length> blk-text-x: 3px + root.blk-pad-x;
+    property <length> blk-min-h: 18px;
+
     background: Theme.bg;
 
     VerticalLayout {
@@ -171,18 +188,22 @@ export component TimelineView inherits Rectangle {
                             Rectangle { x: 0; width: 1px; height: 100%; background: Theme.border; }
 
                             // Event blocks
+                            // calendar.html:641-658 - every timed event of the
+                            // day is one full-width block: .event-block is
+                            // left:2px/right:2px (week) or 4px/4px (day), so
+                            // (col/cols) is always (0/1) now and this evaluates
+                            // to the whole column minus the insets.
                             for block in column.blocks:
                                 blockTouch := TouchArea {
-                                    x: (block.col / block.cols) * (columnRect.width - 4px);
-                                    width: (columnRect.width - 4px) / block.cols - 2px;
+                                    x: (block.col / block.cols) * (columnRect.width - 2 * root.blk-inset-x);
+                                    width: (columnRect.width - 2 * root.blk-inset-x) / block.cols;
                                     y: block.top-min * root.ppm;
-                                    height: Math.max(20px, block.height-min * root.ppm);
+                                    height: Math.max(root.blk-min-h, block.height-min * root.ppm);
                                     clicked => { root.event-clicked(block.id, i); }
 
                                     Rectangle {
-                                        border-radius: 7px;
-                                        background: block.color;
-                                        // web calendar.html:127 - ONLY the WEEK
+                                        border-radius: root.blk-radius;
+                                        // calendar.html:127 - ONLY the WEEK
                                         // view has a hover rule on event
                                         // blocks, and it is
                                         // filter:brightness(1.12), not an
@@ -193,30 +214,50 @@ export component TimelineView inherits Rectangle {
                                         // not - and the day view
                                         // (calendar.html:139) has no hover at
                                         // all, yet it was dimming too.
+                                        //
+                                        // The native then had no hover at all,
+                                        // so the rule was unreachable.  The
+                                        // lightened colours are precomputed in
+                                        // Rust because a CSS filter acts on the
+                                        // composited element and Slint has no
+                                        // filter to apply.
+                                        background: blockTouch.has-hover && root.week-mode ? block.hover-color : block.color;
                                         opacity: 1.0;
                                         clip: true;
+                                        // border-left:3px solid rgba(0,0,0,0.25)
                                         Rectangle {
                                             x: 0; y: 0; width: 3px; height: 100%;
-                                            background: #00000033;
+                                            background: blockTouch.has-hover && root.week-mode ? block.hover-bar : #00000040;
                                         }
                                         VerticalLayout {
-                                            x: 8px; y: 2px;
-                                            width: parent.width - 12px;
-                                            height: parent.height;
+                                            x: root.blk-text-x;
+                                            y: root.blk-pad-y;
+                                            width: parent.width - root.blk-text-x - root.blk-pad-x;
+                                            height: parent.height - root.blk-pad-y;
                                             spacing: 0px;
+                                            // Both lines are always in the DOM
+                                            // (calendar.html:559,656); a short
+                                            // block clips the second one, which
+                                            // is what the web's overflow:hidden
+                                            // does.  The native hid it behind a
+                                            // 44-minute test, so a 30-minute
+                                            // block lost a line the web keeps.
                                             Text {
                                                 text: block.title;
-                                                font-size: 12px;
+                                                font-size: root.blk-title-size;
                                                 font-weight: 600;
-                                                color: #101418;
+                                                color: blockTouch.has-hover && root.week-mode ? block.hover-text : #101418;
                                                 wrap: no-wrap;
                                                 overflow: elide;
                                             }
                                             Text {
-                                                visible: block.height-min >= 44.0;
                                                 text: block.time-label;
-                                                font-size: 10.5px;
-                                                color: #101418cc;
+                                                font-size: root.blk-time-size;
+                                                font-weight: 400;
+                                                // opacity .75 over #101418
+                                                color: blockTouch.has-hover && root.week-mode ? block.hover-text : #101418bf;
+                                                wrap: no-wrap;
+                                                overflow: elide;
                                             }
                                         }
                                     }

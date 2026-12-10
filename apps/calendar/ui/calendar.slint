@@ -562,33 +562,59 @@ export component MainWindow inherits Window {
                                 Text { text: "UPCOMING"; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
                             }
                             Rectangle { height: 2px; }
-                            for ev in root.upcoming:
-                                evRow := TouchArea {
-                                    height: 42px;
-                                    clicked => { root.event-clicked(ev.id); }
-                                    Rectangle {
-                                        border-radius: Theme.r-md;
-                                        background: evRow.has-hover ? Theme.surface-2 : transparent;
-                                    }
-                                    // web .up-item { padding:7px 8px; gap:9px } (calendar.html:83)
-                                    HorizontalLayout {
-                                        x: 8px;
-                                        y: 0;
-                                        width: 100%;
-                                        height: 100%;
-                                        spacing: 9px;
-                                        // web .up-bar { width:3px; border-radius:2px; flex:0 0 auto }
-                                        // in a flex row with the default align-items:stretch, so it
-                                        // fills the item's whole height rather than a fixed 26px.
-                                        Rectangle { width: 3px; border-radius: 2px; background: ev.color; y: 8px; }
-                                        VerticalLayout {
-                                            spacing: 1px;
-                                            Text { text: ev.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
-                                            // calendar.html:87 - .up-time { font-size:10px }
-                                            Text { text: ev.time-label; font-size: 10px; color: Theme.text-faint; }
+                            // The web's up-items are children of #upcomingList
+                            // (.upcoming { flex:1; overflow-y:auto }), which has NO
+                            // gap - the 4px gap belongs to .sidebar and separates the
+                            // mini-month, the headers and the list, not the list's own
+                            // rows.  Sitting directly in the sidebar's 4px-spaced
+                            // column they pitched 46 CSS against the deployed app's
+                            // measured 45.
+                            Rectangle {
+                                VerticalLayout {
+                                    spacing: 0px;
+                                    for ev in root.upcoming:
+                                        evRow := TouchArea {
+                                            // calendar.html:83 - .up-item { padding:7px 8px }
+                                            // over a 12px/600 title and a 10px time, so the
+                                            // row is 31 + 14 = 45px.  The native hard-set 42.
+                                            height: 45px;
+                                            clicked => { root.event-clicked(ev.id); }
+                                            Rectangle {
+                                                border-radius: Theme.r-md;
+                                                background: evRow.has-hover ? Theme.surface-2 : transparent;
+                                            }
+                                            // web .up-item { padding:7px 8px; gap:9px } (calendar.html:83)
+                                            HorizontalLayout {
+                                                x: 8px;
+                                                y: 7px;
+                                                width: 100%;
+                                                height: parent.height - 14px;
+                                                spacing: 9px;
+                                                // web .up-bar { width:3px; border-radius:2px;
+                                                // flex:0 0 auto } in a flex row with the default
+                                                // align-items:stretch, so it fills the item's
+                                                // CONTENT box (45 - 2x7 padding = 31), not its
+                                                // padding box.  The native gave it no height
+                                                // and y:8px, so it measured 42.4 CSS tall
+                                                // against the deployed app's 31 - 11.4px too
+                                                // tall and 1px below the content's top edge.
+                                                Rectangle {
+                                                    width: 3px;
+                                                    border-radius: 2px;
+                                                    background: ev.color;
+                                                    y: 0px;
+                                                    height: 100%;
+                                                }
+                                                VerticalLayout {
+                                                    spacing: 1px;
+                                                    Text { text: ev.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
+                                                    // calendar.html:87 - .up-time { font-size:10px }
+                                                    Text { text: ev.time-label; font-size: 10px; color: Theme.text-faint; }
+                                                }
+                                            }
                                         }
-                                    }
                                 }
+                            }
                             if root.upcoming.length == 0:
                                 HorizontalLayout {
                                     padding-left: 6px;

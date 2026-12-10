@@ -144,11 +144,12 @@ fn upcoming_events(
     list.sort_by_key(|(_, occ)| *occ);
     list.dedup_by(|a, b| a.0.id == b.0.id && a.1 == b.1);
     list.into_iter()
-        .take(5)
+        // calendar.html:398 - `.slice(0, 6)`, not 5.
+        .take(6)
         .map(|(ev, occ)| UpcomingEvent {
             id: ev.id.to_string().into(),
             title: ev.title.into(),
-            time_label: time_label(occ).into(),
+            time_label: upcoming_time_label(occ, ev.all_day).into(),
             color: parse_hex(ev.color.as_deref().unwrap_or("#aecbfa")),
         })
         .collect()

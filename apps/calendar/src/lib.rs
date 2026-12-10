@@ -59,6 +59,33 @@ fn parse_hex(s: &str) -> slint::Color {
     slint::Color::from_rgb_u8(((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8)
 }
 
+/// CSS `filter: brightness(f)` over an opaque colour: each channel is MULTIPLIED
+/// by f and clamped.  (Not "moves f of the way to white" - that is a different
+/// transform, and it turns #aecbfa into pure white at f=1.12, which is what the
+/// first attempt did.)
+fn brighten(c: slint::Color, f: f32) -> slint::Color {
+    let ch = |v: u8| ((v as f32) * f).round().min(255.0) as u8;
+    slint::Color::from_rgb_u8(ch(c.red()), ch(c.green()), ch(c.blue()))
+}
+
+/// rgba(0,0,0,.25) composited over `base` - the web's
+/// `border-left:3px solid rgba(0,0,0,0.25)` (calendar.html:126,139).
+fn shade25(base: slint::Color) -> slint::Color {
+    let ch = |v: u8| ((v as f32) * 0.75).round() as u8;
+    slint::Color::from_rgb_u8(ch(base.red()), ch(base.green()), ch(base.blue()))
+}
+
+/// The three colours an event block shows on hover.  A CSS filter acts on the
+/// COMPOSITED element, so the left bar is shaded first and then lightened, the
+/// fill is lightened directly, and the #101418 text lightens too.
+fn hover_colors(fill: slint::Color) -> (slint::Color, slint::Color, slint::Color) {
+    (
+        brighten(fill, 1.12),
+        brighten(shade25(fill), 1.12),
+        brighten(slint::Color::from_rgb_u8(0x10, 0x14, 0x18), 1.12),
+    )
+}
+
 fn to_shared(s: &str) -> SharedString {
     SharedString::from(s)
 }
@@ -97,18 +124,35 @@ fn local_date(dt: DateTime<Utc>) -> NaiveDate {
     dt.with_timezone(&Local).date_naive()
 }
 
-fn time_label(dt: DateTime<Utc>) -> String {
-    let l = dt.with_timezone(&Local);
-    let t = l.format("%I:%M %p").to_string();
-    let t = t.trim_start_matches('0').to_string();
+/// The Upcoming row's second line.
+///
+/// calendar.html:409 is
+///     const time = e.all_day ? 'All day · ' + relDay(s)
+///                            : relDay(s) + ', ' + fmtTimeShort(s);
+/// with relDay (calendar.html:333-341) Today / Tomorrow / Yesterday /
+/// "%b %-d", and fmtTimeShort hour:numeric minute:2-digit, which the captured
+/// reference renders 24-hour ("13:30", "14:30").  The native had no all-day
+/// branch at all and printed the 12-hour "1:30 PM", so every Upcoming row read
+/// differently from the deployed app's - which the empty reference calendar
+/// could never reveal, because its list only ever said "Nothing upcoming yet."
+fn rel_day(d: NaiveDate) -> String {
     let today = Local::now().date_naive();
-    let d = l.date_naive();
-    if d == today {
-        format!("Today, {t}")
-    } else if d == today + Duration::days(1) {
-        format!("Tomorrow, {t}")
+    let diff = (d - today).num_days();
+    match diff {
+        0 => "Today".to_string(),
+        1 => "Tomorrow".to_string(),
+        -1 => "Yesterday".to_string(),
+        _ => d.format("%b %-d").to_string(),
+    }
+}
+
+fn upcoming_time_label(dt: DateTime<Utc>, all_day: bool) -> String {
+    let l = dt.with_timezone(&Local);
+    let rel = rel_day(l.date_naive());
+    if all_day {
+        format!("All day · {rel}")
     } else {
-        l.format("%b %d, %I:%M %p").to_string().replace(" 0", " ")
+        format!("{rel}, {}", l.format("%H:%M"))
     }
 }
 
@@ -245,9 +289,22 @@ fn occurrences_in_range(
 // ---------- timeline overlap layout ----------
 
 fn layout_day(events: Vec<(Uuid, DateTime<Utc>, DateTime<Utc>)>) -> Vec<(Uuid, f32, f32, f32, f32)> {
-    // Returns: id, top_min, height_min, col, cols — greedy cluster layout.
+    // Returns: id, top_min, height_min, col, cols.
+    //
+    // calendar.html:641-658 puts EVERY timed event of a day into the same
+    // .week-col with only top/height set, and .event-block is `left:2px;
+    // right:2px` (week) / `left:4px; right:4px` (day), so overlapping events do
+    // NOT share the column's width - they simply stack, each full width, painted
+    // in the API's start-ascending order so a later event covers an earlier one.
+    // The native used to split them into first-fit columns (col/cols), which put
+    // Thursday's five events into four 46px-wide slivers against the web's five
+    // full-width blocks and elided every title to "De...", "St...", "Pa...".
+    //
+    // The sort is start-only and stable, so events with an equal start keep the
+    // storage order (list_events is `ORDER BY start ASC`) exactly as the web's
+    // unsorted visibleEvents() does.  The old duration tiebreak reordered them.
     let mut sorted = events;
-    sorted.sort_by(|a, b| a.1.cmp(&b.1).then((b.2 - b.1).cmp(&(a.2 - a.1))));
+    sorted.sort_by(|a, b| a.1.cmp(&b.1));
 
     let mut result = Vec::new();
     let mut cluster: Vec<usize> = Vec::new();
@@ -275,36 +332,20 @@ fn emit_cluster(
     cluster: &[usize],
     out: &mut Vec<(Uuid, f32, f32, f32, f32)>,
 ) {
-    // Column assignment: greedy first-fit by time.
-    let mut col_end: Vec<DateTime<Utc>> = Vec::new();
-    let mut assignment: Vec<(usize, usize)> = Vec::new(); // event idx, col
+    // calendar.html:641-658 - one full-width block per event, no column split.
+    // col 0 / cols 1 is kept in the model so the shape is unchanged; the Slint
+    // side's (col/cols) arithmetic now evaluates to the full column width.
+    //
+    // The duration is taken from the instants, not from the two clock readings:
+    // minutes_since_midnight(end) - minutes_since_midnight(start) goes NEGATIVE
+    // for an event spanning midnight, where the web's (en - s)/60000 gives the
+    // true clipped length.  Both then apply the 15-minute floor
+    // (calendar.html:648, `Math.max(15, ...)`).
     for &i in cluster {
         let ev = &sorted[i];
-        let mut placed = None;
-        for (c, end) in col_end.iter().enumerate() {
-            if *end <= ev.1 {
-                placed = Some(c);
-                break;
-            }
-        }
-        match placed {
-            Some(c) => {
-                col_end[c] = ev.2;
-                assignment.push((i, c));
-            }
-            None => {
-                col_end.push(ev.2);
-                assignment.push((i, col_end.len() - 1));
-            }
-        }
-    }
-    let cols = col_end.len() as f32;
-    for (i, col) in assignment {
-        let ev = &sorted[i];
         let start_min = minutes_since_midnight(ev.1) as f32;
-        let end_min = minutes_since_midnight(ev.2) as f32;
-        let dur = (end_min - start_min).max(15.0);
-        out.push((ev.0, start_min, dur, col as f32, cols));
+        let dur = ((ev.2 - ev.1).num_minutes() as f32).max(15.0);
+        out.push((ev.0, start_min, dur, 0.0, 1.0));
     }
 }
 
@@ -401,21 +442,27 @@ fn build_day_columns(
         for (id, top, height, col, cols) in laid {
             let ev = list.iter().find(|(eid, _, _, _)| *eid == id).unwrap();
             let start_l = ev.1.with_timezone(&Local);
-            let end_l = ev.2.with_timezone(&Local);
-            let label = format!(
-                "{} – {}",
-                start_l.format("%I:%M %p").to_string().trim_start_matches('0'),
-                end_l.format("%I:%M %p").to_string().trim_start_matches('0')
-            );
+            // calendar.html:559 (day) and :656 (week) print ONE time, the
+            // block's own start: `<div ...>${fmtTimeShort(s)}</div>` where
+            // fmtTimeShort is hour:numeric/minute:2-digit.  The captured
+            // reference renders it 24-hour ("13:30", "14:30", "19:30"), so the
+            // native's "1:30 PM - 5:00 PM" range was both a different value and
+            // a different length, and it overflowed the now-full-width block.
+            let label = start_l.format("%H:%M").to_string();
+            let fill = parse_hex(ev.3.color.as_deref().unwrap_or("#aecbfa"));
+            let (hover_color, hover_bar, hover_text) = hover_colors(fill);
             blocks.push(HourEventRect {
                 id: id.to_string().into(),
                 title: ev.3.title.clone().into(),
-                color: parse_hex(ev.3.color.as_deref().unwrap_or("#aecbfa")),
+                color: fill,
                 top_min: top,
                 height_min: height,
                 col,
                 cols,
                 time_label: label.into(),
+                hover_color,
+                hover_bar,
+                hover_text,
             });
         }
         blocks_out.push(blocks);
@@ -572,11 +619,12 @@ fn upcoming_events(
     list.sort_by_key(|(_, occ)| *occ);
     list.dedup_by(|a, b| a.0.id == b.0.id && a.1 == b.1);
     list.into_iter()
-        .take(5)
+        // calendar.html:398 - `.slice(0, 6)`, not 5.
+        .take(6)
         .map(|(ev, occ)| UpcomingEvent {
             id: ev.id.to_string().into(),
             title: ev.title.into(),
-            time_label: time_label(occ).into(),
+            time_label: upcoming_time_label(occ, ev.all_day).into(),
             color: parse_hex(ev.color.as_deref().unwrap_or("#aecbfa")),
         })
         .collect()

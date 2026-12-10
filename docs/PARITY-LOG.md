@@ -1747,3 +1747,71 @@ Still genuinely open: `.event-block:hover` and `.up-bar`'s stretch (the deployed
 calendar holds 0 events, so no reference can exist), and the notes app's default
 layout, which is still `keep` rather than `webexact` - one line, still the user's
 call.  3.4% of differing pixels closed is the honest figure, not 98% parity.
+
+---
+
+## v1.1.72 - the two unverifiable calendar surfaces are now verified
+
+The deployed service on `:8760` still holds 0 calendars and 0 events and was not
+written to.  Instead, an isolated `suite-web` instance was run on
+`127.0.0.1:8761` with its own database and a copy of the static files.  Its
+`calendar.html` is byte-identical to the deployed file (md5
+`0b9d8c93f593001b4795b8b317d985af`, 46,532 bytes), so it serves the same reference
+UI with seeded data.  It was seeded through its own API with two calendars and
+ten events; the exact rows were then copied into the native calendar's isolated
+`calendar.db`, including clearing the native app's four sample events.  The live
+`:8760` service remained read-only.
+
+### `.event-block` layout and hover
+
+The seeded week view exposed a real defect that the empty reference could not:
+overlapping native events were split into narrow side-by-side columns, while
+`calendar.html:641-658` places every timed event at full column width and lets
+them stack.  The native layout now follows the web: stable start ordering, full
+width, a 15-minute duration floor, and the web's separate day/week insets,
+radii, padding and font sizes.
+
+Measured from the web DOM and the native pixels, the individually measurable
+blocks agree within 1 CSS px:
+
+    event          native top/height   web top/height
+    Deep work      701.6 / 468.0       702 / 468
+    Dentist        805.6 / 78.4        806 / 78
+    Retro          1013.6 / 52.0       1014 / 52
+
+The previously missing week hover is also implemented.  The web uses
+`filter:brightness(1.12)`; Slint has no filter, so the fill, left bar and text
+colours are pre-brightened.  A resting-versus-hovered pixel difference measured
+1.120 and 1.117 on the red and green channels (blue clamps at 255), matching the
+12% multiplicative brightening.  A first attempt that moved colours 112% of the
+way to white produced pure white and was corrected before verification.
+
+### Upcoming list
+
+Seeding also exposed three Upcoming defects:
+
+* `.up-bar` filled the row instead of the content box: 42.4 CSS tall against the
+  web's measured 31.  It is now 31.2 CSS.
+* Rows pitched 46.4 CSS because the sidebar's 4px gap was applied between list
+  items; the web list has no gap.  The pitch is now 44.8 CSS against 45.
+* Time labels used 12-hour text and had no all-day branch.  They now use the
+  web's `All day · Today` and 24-hour `Today, 13:30` forms.  The list also now
+  shows six items, matching `.slice(0, 6)`, rather than five.
+
+### Verification
+
+Three fresh calendar rounds (760/761/762) and three fresh notes rounds
+(750/751/752) were byte-for-byte consistent within each app.  Calendar scores
+remained login 1.136, month 2.051, day 1.659, week 2.274, year 3.573, modal
+1.747, sidebar 1.452 and today 1.890; notes scores were unchanged from v1.1.71.
+These are the empty-deployment reference frames, so the seeded-event fixes do
+not change their headline scores.
+
+One apparent login-gate regression (9.297) was traced to the harness reusing a
+signed-in Chrome profile on a repeated round.  `tools/vfyC_webcap.py` now clears
+that profile before capture, and repeat rounds again measure 1.136.
+
+This closes the last two surfaces that previously had no reference.  It does not
+make the apps 98% pixel-identical: the standard-frame residual remains the
+antialiasing band characterized above, with measured means still roughly
+0.509-3.573 and differing-pixel rates up to about 5.2% on the year frame.

@@ -9,6 +9,15 @@ export struct HourEventRect {
     col: float,
     cols: float,
     time-label: string,
+    // calendar.html:127 - `.week-view .event-block:hover { filter:brightness(1.12) }`.
+    // A CSS filter applies to the composited element, so every colour inside the
+    // block lightens by 12% on hover - the fill, the 3px rgba(0,0,0,.25) left bar
+    // and the #101418 text.  Slint has no filter, so the three lightened colours
+    // are computed in Rust (brighten_hex) and carried here rather than
+    // approximated at the call site.
+    hover-color: color,
+    hover-bar: color,
+    hover-text: color,
 }
 
 export struct WeekDay {

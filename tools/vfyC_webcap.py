@@ -61,6 +61,14 @@ def png_size(path):
 
 async def main():
     import websockets
+    # The profile is NOT reused between runs.  The session cookie is httpOnly and
+    # lives in it, so a second capture of the SAME round number loads the app
+    # already signed in, `#login` computes to display:none, and 00-login-gate.png
+    # comes out as a picture of the signed-in calendar - which scored 9.297 mean
+    # / 10.857% with dx=-11 dy=-12 against the native's real gate and looked
+    # exactly like an app regression.  It is a harness defect: re-running a round
+    # must be idempotent.
+    subprocess.run(["rm", "-rf", f"{OUT}/chrome"])
     proc = subprocess.Popen(
         ["google-chrome", "--headless=new", "--no-sandbox", "--disable-gpu",
          f"--remote-debugging-port={PORT}",
