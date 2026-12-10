@@ -884,7 +884,19 @@ if !Theme.web-exact:
                                             // ---- extras below the web drawer items (expanded only) ----
                                             if root.rail-expanded:
                                                 extras := VerticalLayout {
-                                                    spacing: 2px;
+                                                    // The web's sidebar is a plain
+                                                    // block: its TAGS header carries
+                                                    // margin-top:14px (notes.html:171)
+                                                    // and NOTHING else.  A 2px spacing
+                                                    // here added 2 logical px between
+                                                    // that 14px spacer and the header,
+                                                    // which pushed TAGS and everything
+                                                    // below it - the side-note's
+                                                    // border-top among them - down by
+                                                    // 2.4 logical px against the
+                                                    // deployed app, measured at device
+                                                    // y438 against y435.
+                                                    spacing: Theme.web-exact ? 0px : 2px;
                                                     // The web has no rule between the rows and TAGS.
                                                     if !Theme.web-exact: Divider {}
                                                     if root.layout-style != 6:
@@ -920,8 +932,25 @@ if !Theme.web-exact:
                                                     padding-left: 10px;
                                                     padding-right: 10px;
                                                     Rectangle { height: 1px; background: Theme.border; }
+                                                    // the web's INNER padding, below the
+                                                    // border-top and above the text
+                                                    Rectangle { height: 8px; }
                                                     // Web .side-note: 11px, line-height 1.5 (16.5px pitch).
-                                                    Text { text: "Everything you write is stored locally on this server. Nothing leaves it."; font-size: 11px; color: Theme.text-faint; wrap: word-wrap; line-height-factor: 1.25; }
+                                                    // Notes.html:63 is
+                                                    // `padding:8px 10px` PLUS `margin-top:8px`,
+                                                    // so the web has 8px ABOVE the border-top
+                                                    // and 8px BELOW it, before the text.  The
+                                                    // native stated only the outer gap: its
+                                                    // padding-top sat above the rule, so the
+                                                    // text began immediately under it and the
+                                                    // first line's ink landed 5.6 logical px
+                                                    // higher than the deployed app's.
+                                                    // 1.5em, and Slint's factor multiplies the font's NATURAL height
+                                                    // (~1.396em for Noto Sans), so 1.5em is
+                                                    // 1.5/1.396 = 1.074.  At 1.25 the two lines
+                                                    // pitched 24 device px apart against the
+                                                    // deployed app's 21 (notes.html:63).
+                                                    Text { text: "Everything you write is stored locally on this server. Nothing leaves it."; font-size: 11px; color: Theme.text-faint; wrap: word-wrap; line-height-factor: 1.074; }
                                                 }
                                             // web .drawer-sep spacing
                                             Rectangle { height: 8px; }
