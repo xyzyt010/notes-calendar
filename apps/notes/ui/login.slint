@@ -244,6 +244,7 @@ export component LoginOverlay inherits Rectangle {
                             color: root.sign-hover ? #0c3677 : Theme.on-accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
+                            animate color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         }
                     }
 

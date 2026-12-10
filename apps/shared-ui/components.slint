@@ -220,6 +220,13 @@ export component IconButton inherits Rectangle {
     in property <length> size: 38px;
     in-out property <bool> selected: false;
     in-out property <bool> danger: false;
+    // plain: never paint the hover fill.  The web's .card-pin (notes.html:81-85)
+    // and tag-chip button (:94) have no hover background at all, yet this shared
+    // button painted icon-hover-bg + a 130ms fade on their own hover.
+    in property <bool> plain: false;
+    // instant: keep the hover fill but swap with no transition (web .mini-nav,
+    // calendar.html:58-60, has the hover colour and no transition).
+    in property <bool> instant: false;
     callback clicked();
 
     width: size;
@@ -229,10 +236,12 @@ export component IconButton inherits Rectangle {
     // topmost row where the web's circle measured 11. The native's other
     // layouts keep the rounded square they were designed with.
     border-radius: Theme.web-exact ? (size / 2) : (size / 4);
-    background: root.selected
-        ? Theme.icon-hover-bg
-        : (ta.has-hover ? (root.danger ? Theme.danger-soft : Theme.icon-hover-bg) : transparent);
-    animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+    background: root.plain
+        ? transparent
+        : (root.selected
+            ? Theme.icon-hover-bg
+            : (ta.has-hover ? (root.danger ? Theme.danger-soft : Theme.icon-hover-bg) : transparent));
+    animate background { duration: root.instant ? 0ms : 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -405,7 +414,9 @@ export component SidebarRow inherits Rectangle {
             text: root.label;
             // Web .side-row span inherits the 16px body size and --text colour.
             font-size: Theme.web-exact ? 16px : 14px;
-            font-weight: root.selected ? 500 : 400;
+            // Web .side-row has no weight change for .active (notes.html:59-62);
+            // the 500 was a native-layout emphasis only.
+            font-weight: Theme.web-exact ? 400 : (root.selected ? 500 : 400);
             color: root.selected ? Theme.accent : (Theme.web-exact ? Theme.text : Theme.text-dim);
             vertical-alignment: center;
             wrap: no-wrap;
@@ -518,6 +529,8 @@ export component SearchBar inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-strong;
             Text {
+                width: 100%;
+                height: 100%;
                 text: "Ctrl K";
                 font-size: 11px;
                 color: Theme.text-faint;
@@ -635,20 +648,21 @@ export component CardActions inherits HorizontalLayout {
             color: Theme.web-exact ? Theme.text-faint : Theme.text-dim;
             vertical-alignment: center;
         }
-    if !root.compact && root.image-count > 0:
+    if !root.compact && !root.pure-web && root.image-count > 0:
         Text {
             text: root.image-count + " image" + (root.image-count == 1 ? "" : "s");
             font-size: 11.5px;
             color: Theme.text-dim;
             vertical-alignment: center;
         }
-    if !root.compact && (root.show-date || root.image-count > 0):
+    if !root.compact && (root.show-date || (!root.pure-web && root.image-count > 0)):
         Rectangle {}
             if root.pure-web:
                 HorizontalLayout {
                     spacing: 4px;
                     IconButton {
                         size: root.act-size;
+                        plain: true;
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
@@ -707,6 +721,7 @@ export component CardActions inherits HorizontalLayout {
                     // and the sibling buttons fade individually instead.
                     IconButton {
                         size: root.act-size;
+                        plain: true;
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
@@ -914,8 +929,10 @@ export component NoteCard inherits Rectangle {
                     line-height-factor: root.tok-title-lh;
                     // Web .card-title: -webkit-line-clamp: 1 (one line, clipped).
                     wrap: root.compact || Theme.web-exact ? no-wrap : word-wrap;
-                    color: root.note.title == "" ? Theme.text-faint : Theme.card-title-ink;
-                    font-italic: root.note.title == "";
+                    // Web: empty title is 'Untitled' in plain --text, no italic
+                    // (notes.html:415-416).  The faint italic was invented.
+                    color: root.note.title == "" && !Theme.web-exact ? Theme.text-faint : Theme.card-title-ink;
+                    font-italic: root.note.title == "" && !Theme.web-exact;
                     // Web .card-title clamps to one line (overflow: hidden),
                     // but the native's other layouts wrap (pre-wrap).
                     overflow: elide;
@@ -944,7 +961,9 @@ export component NoteCard inherits Rectangle {
                 height: Theme.web-exact ? 69.7px : 0px;
                 vertical-stretch: root.compact || Theme.web-exact ? 0 : 1;
                 overflow: elide;
-                text: root.note.preview-web == "" ? root.note.title : root.note.preview-web;
+                // Web preview is stripMd(preview||body) only - an empty body
+                // stays empty; it never falls back to duplicating the title.
+                text: root.note.preview-web;
                 font-size: root.tok-body;
                 font-weight: 400;
                 line-height-factor: root.tok-body-lh;
@@ -1046,7 +1065,7 @@ export component NoteCard inherits Rectangle {
                         color: Theme.text-dim;
                         vertical-alignment: center;
                     }
-                if root.note.image-count > 0:
+                if root.note.image-count > 0 && !root.pure-web:
                     Text {
                         text: root.note.image-count + " image" + (root.note.image-count == 1 ? "" : "s");
                         font-size: 11.5px;
@@ -1128,8 +1147,8 @@ export component NoteCard inherits Rectangle {
                     text: root.note.title == "" ? "Untitled" : root.note.title;
                     font-size: 15px;
                     font-weight: 500;
-                    color: root.note.title == "" ? Theme.text-faint : Theme.card-title-ink;
-                    font-italic: root.note.title == "";
+                    color: root.note.title == "" && !Theme.web-exact ? Theme.text-faint : Theme.card-title-ink;
+                    font-italic: root.note.title == "" && !Theme.web-exact;
                     wrap: no-wrap;
                     overflow: elide;
                     vertical-alignment: center;

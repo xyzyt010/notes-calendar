@@ -9,7 +9,7 @@ import {
     IconChevronUp, IconChevronDown, IconDownload, IconExternalLink, IconDroplet,
 } from "../../shared-ui/icons.slint";
 import {
-    WebIconPin, WebIconPushPin, WebIconStar, WebIconArchive, WebIconTrash, WebIconX,
+    WebIconPin, WebIconPushPin, WebIconStar, WebIconArchive, WebIconTrash, WebIconX, WebIconCopy,
 } from "../../shared-ui/web-icons.slint";
 import {
     IconButton, FolderData, NoteImageData, ChecklistItemData, TextButton, NoteCheckBox,
@@ -150,7 +150,11 @@ export component EditorPane inherits Rectangle {
                         IconButton { size: 40px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; }
                             IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                         IconButton { size: 40px; clicked => { root.copy-note(); root.copy-flash = true; }
-                            IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                            // Web #copyBtn is the Feather copy (notes.html:197,
+                            // WebIconCopy), and the 900ms flash colour never
+                            // renders: .iconbtn svg{stroke:--text-dim} overrides
+                            // the button colour the flash sets (notes.html:40).
+                            WebIconCopy { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                         IconButton { size: 40px; clicked => { root.toggle-trash(); }
                             WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                     }
@@ -186,7 +190,10 @@ export component EditorPane inherits Rectangle {
                         edited => { root.content-changed(); }
                     }
                     if root.editor-title == "":
-                        Text { width: 100%; height: 100%; vertical-alignment: center; text: "Title"; font-size: 20px; font-weight: 500; color: Theme.placeholder; wrap: no-wrap; }
+                        // Web #editorTitle is 27px/600 and its ::placeholder
+                        // inherits that with --text-faint (notes.html:90-91);
+                        // mirror the input's y/height so the overlay sits on it.
+                        Text { y: Theme.web-exact ? 2px : 0px; width: 100%; height: parent.height - (Theme.web-exact ? 2px : 0px); vertical-alignment: center; text: "Title"; font-size: Theme.web-exact ? 27px : 20px; font-weight: Theme.web-exact ? 600 : 500; color: Theme.web-exact ? Theme.text-faint : Theme.placeholder; wrap: no-wrap; }
                 }
                 // In web-exact these six buttons live in .editor-head above.
                 IconButton {
@@ -335,7 +342,7 @@ export component EditorPane inherits Rectangle {
 
                             padding-left: 8px;
 
-                            padding-right: 4px;
+                            padding-right: 8px;
 
                             spacing: 6px;
 
@@ -346,7 +353,7 @@ export component EditorPane inherits Rectangle {
                                         // tick. It is still two 2px hairlines, not the filled Material wedge
                                         // IconX draws: the native's 14-unit solid cross weighed about 3x the
                                         // web's ink on every tag of every note.
-                                        IconButton { size: 20px; clicked => { root.tag-removed(tag); } WebIconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
+                                        IconButton { size: 12px; plain: true; clicked => { root.tag-removed(tag); } WebIconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
 
                         }
 
@@ -375,13 +382,15 @@ export component EditorPane inherits Rectangle {
 
                         font-weight: 600;
 
-                        color: Theme.accent;
+                        // Web .tag-add input sets no colour (inherits --text);
+                        // it commits on Enter, comma and space (notes.html:523-528).
+                        color: Theme.web-exact ? Theme.text : Theme.accent;
 
                         vertical-alignment: center;
 
                         key-pressed(event) => {
 
-                            if event.text == "\n" { root.tag-added(self.text); root.new-tag = ""; return accept; }
+                            if event.text == "\n" || event.text == "," || event.text == " " { root.tag-added(self.text); root.new-tag = ""; return accept; }
 
                             return reject;
 
@@ -407,7 +416,8 @@ export component EditorPane inherits Rectangle {
         // ===== attachments =====
         // Web .ed-img-wrap: width 100%, max-height 260px, contain; tools
         // overlay top-right; no filename label; scrolls with the body.
-        if root.current-images.length > 0:
+        // The web editor has no image UI at all (notes.html:203 is a textarea).
+        if !Theme.web-exact && root.current-images.length > 0:
             VerticalLayout {
                 spacing: 10px;
                 for image[i] in root.current-images:

@@ -665,7 +665,7 @@ export component MainWindow inherits Window {
                                 // 7 gaps x 8 + logo 38 + newbtn margin 2 + 40 + 40 + pad 12), so the
                                 // flex:1 pill is (width-230)/3 = 223.33 wide at x 335.33. Measured on
                                 // the deployed app: x 335.2, w 223.3.
-                                width: root.compact ? ((root.width - 230px) / 3) : (root.width >= 1222px ? 560px : root.width * 0.46);
+                                width: root.compact ? ((root.width - 230px) / 3) : min(560px, root.width * 0.46);
                                 height: root.compact ? 44px : 42px;
                                 SearchBar {
                                     width: 100%;
@@ -718,7 +718,8 @@ export component MainWindow inherits Window {
                                                 // #0B326E becomes rgb(12,54,119), where the body alone
                                                 // sat at #bcdbff.
                                                 stroke-color: newTa.has-hover ? #0c3677 : Theme.on-accent;
-                                                preferred-width: 22px; preferred-height: 22px; }
+                                                preferred-width: 22px; preferred-height: 22px;
+                                                animate stroke-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); } }
                                         }
                                     }
                                 }
@@ -834,20 +835,22 @@ export component MainWindow inherits Window {
         SidebarRow {
             labels: true;
             label: folder.name;
-            meta: folder.meta;
+            // Web folder rows carry no count and no delete affordance
+            // (notes.html:364-367); both are native-layout extras.
+            meta: Theme.web-exact ? "" : folder.meta;
             selected: root.active-folder == folder.id;
-            show-delete: true;
+            show-delete: !Theme.web-exact;
             clicked => { root.folder-selected(folder.id); }
             delete => { root.delete-folder(folder.id); }
-            // notes.html:60 - .side-row svg is 17x17 for every row
-            WebIconFolder { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+            // notes.html:60-61 - .side-row svg is 17x17, and .active strokes it accent.
+            WebIconFolder { stroke-color: Theme.web-exact && root.active-folder == folder.id ? Theme.accent : Theme.icon; preferred-width: 17px; preferred-height: 17px; }
         }
     
                                             spacing: Theme.web-exact ? 0px : 2px;
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2; label: "All notes"; meta: ""; clicked => { root.view-selected(0); }
     if Theme.web-exact:
-        WebIconFile { stroke-color: root.active-view == 0 ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
+        WebIconFile { stroke-color: root.active-view == 0 && root.active-folder == "" && root.active-tag == "" && root.layout-style != 4 && root.layout-style != 2 ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
     if !Theme.web-exact:
         IconBrand { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
 }
@@ -856,7 +859,7 @@ export component MainWindow inherits Window {
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 1; label: "Pinned"; meta: ""; clicked => { root.view-selected(1); }
 if Theme.web-exact:
-    WebIconPin { stroke-color: root.active-view == 1 ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
+    WebIconPin { stroke-color: root.active-view == 1 && root.active-folder == "" && root.active-tag == "" ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
 if !Theme.web-exact:
     IconPin { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
 }
@@ -866,7 +869,7 @@ if !Theme.web-exact:
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 3; label: "Archive"; meta: ""; clicked => { root.view-selected(3); }
 if Theme.web-exact:
-    WebIconArchive { stroke-color: root.active-view == 3 ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
+    WebIconArchive { stroke-color: root.active-view == 3 && root.active-folder == "" && root.active-tag == "" ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
 if !Theme.web-exact:
     IconArchive { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
 }
@@ -875,7 +878,7 @@ if !Theme.web-exact:
                                             if root.rail-expanded:
                                                 SidebarRow { labels: true; selected: root.active-view == 4; label: "Trash"; meta: ""; clicked => { root.view-selected(4); }
 if Theme.web-exact:
-    WebIconTrash { stroke-color: root.active-view == 4 ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
+    WebIconTrash { stroke-color: root.active-view == 4 && root.active-folder == "" && root.active-tag == "" ? Theme.accent : Theme.text-dim; preferred-width: 17px; preferred-height: 17px; }
 if !Theme.web-exact:
     IconTrash { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
 }
@@ -916,7 +919,7 @@ if !Theme.web-exact:
                                                             meta: tag.meta;
                                                             selected: root.active-tag == tag.name;
                                                             clicked => { root.tag-selected(tag.name); }
-                                                            WebIconTag { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                                            WebIconTag { stroke-color: Theme.web-exact && root.active-tag == tag.name ? Theme.accent : Theme.icon; preferred-width: 17px; preferred-height: 17px; }
                                                         }
                                                     // Native extra; the web sidebar has no theme row. It was
                                                     // clipped by the Flickable viewport here (empty 52px band), so

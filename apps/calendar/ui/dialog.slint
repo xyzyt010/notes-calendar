@@ -58,6 +58,9 @@ component Field inherits Rectangle {
     in property <string> placeholder: "";
     /// A select is not editable: it shows the chosen label and a chevron.
     in property <bool> read-only: false;
+    /// Disabled fields (START/END under ALL DAY, calendar.html:830-833):
+    /// read-only and UA-dimmed text.
+    in property <bool> enabled: true;
     /// 0 none, 1 calendar, 2 clock, 3 chevron.
     in property <int> glyph: 0;
 
@@ -71,9 +74,9 @@ component Field inherits Rectangle {
         x: 12px;
         width: parent.width - 24px - (root.glyph == 0 ? 0px : 22px);
         height: parent.height;
-        read-only: root.read-only;
+        read-only: root.read-only || !root.enabled;
         font-size: 13px;
-        color: Theme.text;
+        color: root.enabled ? Theme.text : Theme.text-faint;
         vertical-alignment: center;
         single-line: true;
         selection-background-color: Theme.accent-soft;
@@ -105,24 +108,24 @@ component Field inherits Rectangle {
         WebIconCalendarDays {
             x: parent.width - 27px;
             y: (parent.height - self.height) / 2;
-            width: 15px;
-            height: 15px;
+            preferred-width: 15px;
+            preferred-height: 15px;
             stroke-color: Theme.text-faint;
         }
     if root.glyph == 2:
         WebIconClock {
             x: parent.width - 27px;
             y: (parent.height - self.height) / 2;
-            width: 15px;
-            height: 15px;
+            preferred-width: 15px;
+            preferred-height: 15px;
             stroke-color: Theme.text-faint;
         }
     if root.glyph == 3:
         WebIconChevronDown {
             x: parent.width - 27px;
             y: (parent.height - self.height) / 2;
-            width: 15px;
-            height: 15px;
+            preferred-width: 15px;
+            preferred-height: 15px;
             stroke-color: Theme.text-faint;
         }
 }
@@ -154,10 +157,13 @@ component CloseButton inherits Rectangle {
         // calendar.html:259 + :151 - two 12-unit strokes, width 2, round caps,
         // stroke var(--text-dim).  The Material IconX is a FILLED cross whose
         // arms are 2 units wide, and it sets stroke:transparent so any
-        // stroke-width passed to it is inert.
+        // stroke-width passed to it is inert.  Sized with preferred-width /
+        // preferred-height (as at the Field glyphs above) because WebIcon*'s
+        // stroke-width is computed FROM preferred-width: a plain width leaves
+        // preferred-width at 0 and the glyph strokes at width 0 - invisible.
         WebIconX {
-            width: 16px;
-            height: 16px;
+            preferred-width: 16px;
+            preferred-height: 16px;
             stroke-color: Theme.text-dim;
         }
     }
@@ -332,7 +338,6 @@ export component EventDialog inherits Rectangle {
                 spacing: 10px;
                 RowLabel { label: "DATE"; }
                 Field {
-                    read-only: true;
                     text <=> root.date-label;
                     glyph: 1;
                 }
@@ -345,6 +350,7 @@ export component EventDialog inherits Rectangle {
                 spacing: 10px;
                 RowLabel { label: "START"; }
                 Field {
+                    enabled: !root.all-day;
                     text <=> root.start-time;
                     glyph: 2;
                 }
@@ -357,6 +363,7 @@ export component EventDialog inherits Rectangle {
                 spacing: 10px;
                 RowLabel { label: "END"; }
                 Field {
+                    enabled: !root.all-day;
                     text <=> root.end-time;
                     glyph: 2;
                 }
@@ -387,8 +394,8 @@ export component EventDialog inherits Rectangle {
                             // a cross (F12/F27): calendar.html:392's polyline
                             // is the same drawing the .cal-check uses.
                             WebIconCheck {
-                                width: 13px;
-                                height: 13px;
+                                preferred-width: 13px;
+                                preferred-height: 13px;
                                 x: 2px;
                                 y: 2px;
                                 stroke-color: #131314;
@@ -403,10 +410,25 @@ export component EventDialog inherits Rectangle {
                 padding-bottom: 7px;
                 spacing: 10px;
                 RowLabel { label: "CALENDAR"; }
-                Field {
-                    read-only: true;
-                    text: root.calendars[root.selected-calendar].name;
-                    glyph: 3;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 36px;
+                    Field {
+                        read-only: true;
+                        text: root.calendars[root.selected-calendar].name;
+                        glyph: 3;
+                    }
+                    // No Slint dropdown: clicking cycles to the next calendar
+                    // (the web <select> lists them; this keeps the choice
+                    // reachable without inventing a popup the web lacks).
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if root.calendars.length > 0 {
+                                root.calendar-picked(Math.mod(root.selected-calendar + 1, root.calendars.length));
+                            }
+                        }
+                    }
                 }
             }
 

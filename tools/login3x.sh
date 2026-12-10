@@ -66,6 +66,10 @@ python3 /tmp/login_cfg.py "$DATA" "$(cat /tmp/verif.txt)" | tail -1
 
 # ---------- fresh launch 1: the gate, then a wrong password ----------
 WID=$(launch)
+# launch() runs in a command substitution, so its APP=$! never reaches this
+# shell - recover the PID from the window itself, or the kill below silently
+# no-ops and a second gated instance stays on top of the unlocked one.
+APP=$(xdotool getwindowpid "$WID" 2>/dev/null)
 echo "=== 1) login gate at startup (web #login)"
 scrot "$S/10-login.png"
 bash /tmp/vm_ocr_one.sh "$S/10-login.png" | head -6
@@ -84,6 +88,10 @@ kill "$APP" 2>/dev/null; APP=""; sleep 3
 
 # ---------- fresh launch 2: the right password unlocks, lock returns to login ----------
 WID=$(launch)
+# launch() runs in a command substitution, so its APP=$! never reaches this
+# shell - recover the PID from the window itself, or the kill below silently
+# no-ops and a second gated instance stays on top of the unlocked one.
+APP=$(xdotool getwindowpid "$WID" 2>/dev/null)
 echo "=== 3) correct password -> app opens"
 before=$(signins)
 for a in 1 2 3; do
@@ -106,11 +114,19 @@ done
 # re-focuses the password field and re-submits, which is what a human does.
 BOARD_OK=""
 for pass in 1 2 3; do
-  for i in $(seq 1 12); do
+  # Pass 1 gets a long window: unlock_and_seed + first refresh takes ~9s on
+  # the debug build under load, and re-submitting into a gate that is
+  # mid-unlock only muddies the capture.  Later passes re-submit as before.
+  NPOLL=12; [ "$pass" = "1" ] && NPOLL=30
+  for i in $(seq 1 $NPOLL); do
     sleep 1
     scrot /tmp/probe-unlock-${N}.png
-    t=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Search your notes")
-    if [ "$t" -ge 1 ]; then BOARD_OK="yes"; echo "  board visible (pass $pass) after ${i}s"; break; fi
+    # The pill placeholder is OCR-visible THROUGH the gate overlay (the board
+    # renders behind it), so the pill alone passes while the gate is still up.
+    # Require the gate's own heading to be GONE as well.
+    t=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Welcome to Notes")
+    g=$(tesseract /tmp/probe-unlock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Sign in to your private")
+    if [ "$t" -ge 1 ] && [ "$g" -eq 0 ]; then BOARD_OK="yes"; echo "  board visible (pass $pass) after ${i}s"; break; fi
   done
   [ -n "$BOARD_OK" ] && break
   echo "  board not confirmed on pass $pass - re-submitting"
@@ -119,6 +135,19 @@ for pass in 1 2 3; do
   type_pw "$PW"
 done
 [ -z "$BOARD_OK" ] && echo "  WARNING: board never confirmed"
+# The pill text can appear BEFORE the masonry recompute lands (the board
+# topbar paints first, the cards follow).  Wait until two consecutive probe
+# frames are byte-identical so the capture is the settled board, not the
+# mid-layout intermediate - which scored the old 9.201 race value again when
+# unlock timings shifted under the poll.
+for i in $(seq 1 12); do
+  sleep 1
+  scrot /tmp/probe-unlock-settle-${N}.png
+  if cmp -s /tmp/probe-unlock-${N}.png /tmp/probe-unlock-settle-${N}.png; then
+    echo "  board settled after ${i}s"; break
+  fi
+  cp /tmp/probe-unlock-settle-${N}.png /tmp/probe-unlock-${N}.png
+done
 scrot "$S/20-app.png"
 bash /tmp/vm_ocr_one.sh "$S/20-app.png" | head -8
 
@@ -131,6 +160,14 @@ for i in $(seq 1 20); do
   scrot /tmp/probe-relock-${N}.png
   t=$(tesseract /tmp/probe-relock-${N}.png stdout --psm 6 2>/dev/null | grep -c "Sign in")
   if [ "$t" -ge 1 ]; then echo "  gate visible after ${i}s"; break; fi
+done
+for i in $(seq 1 12); do
+  sleep 1
+  scrot /tmp/probe-relock-settle-${N}.png
+  if cmp -s /tmp/probe-relock-${N}.png /tmp/probe-relock-settle-${N}.png; then
+    echo "  gate settled after ${i}s"; break
+  fi
+  cp /tmp/probe-relock-settle-${N}.png /tmp/probe-relock-${N}.png
 done
 scrot "$S/30-login-again.png"
 bash /tmp/vm_ocr_one.sh "$S/30-login-again.png" | head -6

@@ -404,23 +404,34 @@ fn build_day_columns(
         let occ_date = local_date(occ);
         let dur = ev.end - ev.start;
         let end = occ + dur;
-        let mut covered = false;
-        for (i, d) in days.iter().enumerate() {
-            if *d == occ_date {
-                if ev.all_day {
+        let fill = parse_hex(ev.color.as_deref().unwrap_or("#aecbfa"));
+        let hover = brighten(fill, 1.15);
+        if ev.all_day {
+            // Web all-day intersect is date-inclusive (calendar.html:348): an
+            // occurrence covers occ_date ..= local_date(end).  The week strip
+            // shows it once, on the first displayed day it covers, prefixed
+            // with that day number (calendar.html:603-621).
+            let last = local_date(end);
+            for d in days {
+                if occ_date <= *d && last >= *d {
+                    let title = if days.len() > 1 {
+                        format!("{} · {}", d.day(), ev.title)
+                    } else {
+                        ev.title.clone()
+                    };
                     all_day.push(MonthChip {
                         id: ev.id.to_string().into(),
-                        title: ev.title.clone().into(),
-                        color: parse_hex(ev.color.as_deref().unwrap_or("#aecbfa")),
+                        title: title.into(),
+                        color: fill,
+                        hover_color: hover,
                     });
-                } else {
-                    timed.entry(i).or_default().push((ev.id, occ, end, ev.clone()));
+                    break;
                 }
-                covered = true;
-                break;
             }
-        }
-        if !covered && !ev.all_day {
+        } else {
+            // Timed occurrences intersect every displayed day and are clipped
+            // to it (calendar.html:547-553,641-650).  Previously only the
+            // start day got a block, unclipped, and later days were empty.
             for (i, d) in days.iter().enumerate() {
                 let day_start = local_midnight(*d);
                 let day_end = day_start + Duration::days(1);
@@ -490,13 +501,25 @@ fn month_grid(
     let mut per_day: Vec<Vec<MonthChip>> = vec![Vec::new(); 42];
     for (ev, occ) in occs {
         let dur = ev.end - ev.start;
+        let occ_end = occ + dur;
+        // All-day coverage is date-inclusive of the end date
+        // (calendar.html:348); a timed event ending exactly at midnight does
+        // NOT touch the next day (eventsIntersect uses end > dayStart,
+        // calendar.html:350), so its last covered date excludes the end date.
+        let last = if ev.all_day || occ_end <= occ {
+            local_date(occ_end)
+        } else {
+            local_date(occ_end - Duration::seconds(1))
+        };
+        let fill = parse_hex(ev.color.as_deref().unwrap_or("#aecbfa"));
+        let hover = brighten(fill, 1.15);
         for (i, d) in days.iter().enumerate() {
-            let occ_end = occ + dur;
-            if local_date(occ) <= *d && local_date(occ_end) >= *d {
+            if local_date(occ) <= *d && last >= *d {
                 per_day[i].push(MonthChip {
                     id: ev.id.to_string().into(),
                     title: ev.title.clone().into(),
-                    color: parse_hex(ev.color.as_deref().unwrap_or("#aecbfa")),
+                    color: fill,
+                    hover_color: hover,
                 });
             }
         }
@@ -842,6 +865,21 @@ fn format_modal_date(dt: DateTime<Utc>) -> String {
     format!("{:02}/{:02}/{}", l.day(), l.month(), l.year())
 }
 
+fn parse_modal_date(s: &str) -> Option<NaiveDate> {
+    let mut it = s.split('/');
+    let d: u32 = it.next()?.trim().parse().ok()?;
+    let m: u32 = it.next()?.trim().parse().ok()?;
+    let y: i32 = it.next()?.trim().parse().ok()?;
+    NaiveDate::from_ymd_opt(y, m, d)
+}
+
+fn parse_hm(s: &str) -> Option<i64> {
+    let mut it = s.split(':');
+    let h: i64 = it.next()?.trim().parse().ok()?;
+    let m: i64 = it.next()?.trim().parse().ok()?;
+    Some(h * 60 + m)
+}
+
 fn open_event_dialog(
     state: &Rc<RefCell<AppState>>,
     ui: &MainWindow,
@@ -852,13 +890,9 @@ fn open_event_dialog(
         Some(ev) => (ev.start, ev.end),
         None => {
             let (date, minutes) = slot.unwrap_or_else(|| {
-                // The web's openEditor sets evStart='09:00' and evEnd='10:00'
-                // UNCONDITIONALLY for a new event (calendar.html:781-782), so
-                // the dialog opened from the topbar's Create button always
-                // shows 09:00-10:00.  The native snapped to the current
-                // half-hour, which is neither the web's behaviour nor
-                // reproducible in a capture.
-                (Local::now().date_naive(), 9 * 60)
+                // The web's openEditor sets evDate = cursor and 09:00-10:00
+                // unconditionally for a new event (calendar.html:777-778).
+                (state.borrow().cursor, 9 * 60)
             });
             let start = local_midnight(date) + Duration::minutes(minutes);
             (start, start + Duration::hours(1))
@@ -1021,11 +1055,13 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_nav_previous(move || {
             {
                 let mut s = st.borrow_mut();
+                // Web nav (calendar.html:838-839): Month +/-30 DAYS, Year
+                // +/-365 DAYS - not calendar months/years.
                 s.cursor = match s.view {
                     0 => s.cursor - Duration::days(1),
                     1 => s.cursor - Duration::weeks(1),
-                    2 => shift_months(s.cursor, -1),
-                    _ => s.cursor.with_year(s.cursor.year() - 1).unwrap_or(s.cursor),
+                    2 => s.cursor - Duration::days(30),
+                    _ => s.cursor - Duration::days(365),
                 };
             }
             refresh_all(&st, &ui2);
@@ -1040,8 +1076,8 @@ pub fn run_ui() -> anyhow::Result<()> {
                 s.cursor = match s.view {
                     0 => s.cursor + Duration::days(1),
                     1 => s.cursor + Duration::weeks(1),
-                    2 => shift_months(s.cursor, 1),
-                    _ => s.cursor.with_year(s.cursor.year() + 1).unwrap_or(s.cursor),
+                    2 => s.cursor + Duration::days(30),
+                    _ => s.cursor + Duration::days(365),
                 };
             }
             refresh_all(&st, &ui2);
@@ -1117,7 +1153,9 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_mini_month_nav(move |delta| {
-            st.borrow_mut().cursor = shift_months(st.borrow().cursor, delta);
+            // Web mini-nav lands on day 1 of the target month (calendar.html:841-842).
+            let c = st.borrow().cursor;
+            st.borrow_mut().cursor = shift_months(c.with_day(1).unwrap_or(c), delta);
             refresh_all(&st, &ui2);
         });
     }
@@ -1129,9 +1167,10 @@ pub fn run_ui() -> anyhow::Result<()> {
                 let mut s = st.borrow_mut();
                 let dim = days_in_month(s.cursor.year(), s.cursor.month());
                 s.cursor = NaiveDate::from_ymd_opt(s.cursor.year(), s.cursor.month(), (day as u32).min(dim)).unwrap_or(s.cursor);
-                s.view = 0;
+                // Web mini-month click: cursor=day, view=Month (calendar.html:438).
+                s.view = 2;
             }
-            ui2.set_view(0);
+            ui2.set_view(2);
             refresh_all(&st, &ui2);
         });
     }
@@ -1226,6 +1265,21 @@ pub fn run_ui() -> anyhow::Result<()> {
     {
         let ui2 = ui.clone_strong();
         let st = state.clone();
+        ui.on_week_header_clicked(move |col| {
+            // Web week-header click: cursor = that day, view = Day
+            // (calendar.html:597-600).
+            {
+                let mut s = st.borrow_mut();
+                s.cursor = week_start_of(s.cursor) + Duration::days(col as i64);
+                s.view = 0;
+            }
+            ui2.set_view(0);
+            refresh_all(&st, &ui2);
+        });
+    }
+    {
+        let ui2 = ui.clone_strong();
+        let st = state.clone();
         ui.on_month_clicked(move |month_index| {
             let y = st.borrow().cursor.year();
             let m = (month_index + 1) as u32;
@@ -1261,8 +1315,24 @@ pub fn run_ui() -> anyhow::Result<()> {
         let st = state.clone();
         ui.on_save_event(move || {
             let title = ui2.get_dialog_title().to_string();
-            let start = st.borrow().editing_start.unwrap_or_else(Utc::now);
-            let mut end = st.borrow().editing_end.unwrap_or(start + Duration::hours(1));
+            // Web saveEvent: empty title refocuses and does NOT save/close
+            // (calendar.html:790-792).
+            if title.trim().is_empty() {
+                return;
+            }
+            let editing_start = st.borrow().editing_start.unwrap_or_else(Utc::now);
+            let editing_end = st.borrow().editing_end.unwrap_or(editing_start + Duration::hours(1));
+            // Web save builds start/end from the DATE/START/END fields
+            // (calendar.html:793-795); previously the native saved the
+            // untouched editing_start snapshot and ignored field edits.
+            let date = parse_modal_date(&ui2.get_dialog_date().to_string())
+                .unwrap_or_else(|| local_date(editing_start));
+            let start_min = parse_hm(&ui2.get_dialog_start().to_string())
+                .unwrap_or_else(|| minutes_since_midnight(editing_start));
+            let end_min = parse_hm(&ui2.get_dialog_end().to_string())
+                .unwrap_or_else(|| minutes_since_midnight(editing_end));
+            let start = local_midnight(date) + Duration::minutes(start_min);
+            let mut end = local_midnight(date) + Duration::minutes(end_min);
             if end <= start {
                 end = start + Duration::minutes(30);
             }
@@ -1292,7 +1362,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             let location = ui2.get_dialog_location().to_string();
             let notes = ui2.get_dialog_notes().to_string();
             let location_opt = if location.trim().is_empty() { None } else { Some(location.trim().to_string()) };
-            let final_title = if title.trim().is_empty() { "Untitled event".to_string() } else { title.trim().to_string() };
+            let final_title = title.trim().to_string();
 
             {
                 let s = st.borrow();
@@ -1305,7 +1375,11 @@ pub fn run_ui() -> anyhow::Result<()> {
                             ev.all_day = all_day;
                             ev.recurrence = recurrence;
                             ev.reminders = reminders;
-                            ev.color = color;
+                            // Preserve an off-palette existing colour when no
+                            // swatch is on (web selectedColor = e.color).
+                            if color.is_some() {
+                                ev.color = color;
+                            }
                             ev.calendar_id = calendar_id;
                             ev.location = location_opt;
                             ev.notes = notes;
@@ -1332,8 +1406,19 @@ pub fn run_ui() -> anyhow::Result<()> {
     }
     {
         let ui2 = ui.clone_strong();
+        let st = state.clone();
         ui.on_delete_event(move || {
-            ui2.set_show_delete(true);
+            // Web delete is immediate (calendar.html:824-829): no confirm step.
+            let id = st.borrow().editing_id;
+            if let Some(id) = id {
+                let s = st.borrow();
+                let _ = cal_store::delete_event(&s.db, id);
+            }
+            st.borrow_mut().editing_id = None;
+            ui2.set_show_delete(false);
+            ui2.set_show_dialog(false);
+            refresh_all(&st, &ui2);
+            toast(&ui2, "Event deleted");
         });
     }
     {

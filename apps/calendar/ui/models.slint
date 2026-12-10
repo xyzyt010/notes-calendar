@@ -36,6 +36,10 @@ export struct MonthChip {
     id: string,
     title: string,
     color: color,
+    // calendar.html:101-102 - chip hover is filter:brightness(1.15), a
+    // per-channel multiply.  Slint's Color.brighter() is an HSV-value scale
+    // (a different transform), so the lightened colour is precomputed in Rust.
+    hover-color: color,
 }
 
 export struct MonthCell {

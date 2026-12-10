@@ -1815,3 +1815,87 @@ This closes the last two surfaces that previously had no reference.  It does not
 make the apps 98% pixel-identical: the standard-frame residual remains the
 antialiasing band characterized above, with measured means still roughly
 0.509-3.573 and differing-pixel rates up to about 5.2% on the year frame.
+
+---
+
+## v1.1.73 - the 98% metric defined, three independent audits, and what they found
+
+### The metric (tools/parity98.py)
+
+"98% parity" now has an exact definition, applied at zero shift on the common
+crop with no alignment search:
+
+* **S12** - % of pixels whose mean per-channel |delta| <= 12.  The strict test:
+  98% parity means S12 >= 98.00 on every frame.
+* **MAEsim** - 100*(1-MAE/255), reported but never sufficient alone (a frame can
+  score 99+ here while 5% of its pixels visibly differ).
+* **AAsim** - S12 or "same ink within 2px in the web frame": the antialiasing
+  explanation, reported separately so AA is neither hidden nor counted twice.
+
+Measured on the latest rounds: **S12 >= 98 on 11/36 frames** (min 94.74,
+median 97.45), while MAEsim >= 98 on 36/36 (min 98.42).  So under the strict
+definition the apps are not 98% pixel-identical, and the remaining S12 failures
+concentrate exactly where the AA characterization predicts (year gridlines,
+editor text, search pill).  What the audits below changed is everything that
+was NOT antialiasing.
+
+### Three independent static audits (notes / calendar / shared UI)
+
+* **Dialog glyphs stroked at width 0.** WebIcon* stroke-width derives from
+  preferred-width; the calendar dialog sized its glyphs with width/height only,
+  leaving stroke-width 0 (invisible X/clock/chevrons/check) and the calendar
+  glyph at 2px in a 15px box.  Modal improved 1.747 -> 1.722 once they painted.
+* **WebIconTag was the wrong polygon** (Lucide tracing; hole outside the body).
+  Replaced with notes.html:372's Feather path verbatim.
+* **TimelineView restructured to the web's DOM geometry** (measured, not
+  assumed): sticky week header above the strip (WEEK cell, column borders,
+  today circle, click -> Day), week grid 4992px with lines every 52px
+  alternating .55/.18, 10px scrollbar reserve + thumb, and the day view as the
+  web actually renders it (flex row: stretch strip column, gutter, and a
+  time column whose lines/blocks the web paints at 0 width - replicated by
+  hiding them, since a literal 0px column disables Flickable scrolling in
+  Slint; diagnosed by bisection).  Day 1.659 -> 1.358, week 2.274 -> 1.746.
+* **All-day chips** are now solid event-colour pills (r4, #101418, hover
+  brightness(1.15) per-channel via Rust), week chips carry the "<day> · "
+  prefix and dedup by id; multi-day events intersect/clip per displayed day;
+  timed events ending at midnight no longer touch the next day.
+* **Behavior:** dialog date/time fields now actually save (were snapshots),
+  empty title rejects, off-palette colours preserved, new-event date = cursor,
+  delete is immediate (no ConfirmDialog the web doesn't have), reminder banner
+  gated off in web mode, ALL DAY disables START/END, slot-click create gated
+  off, mini-month click -> Month, nav is +/-30d (month) / +/-365d (year),
+  week-header click -> Day.
+* **Notes:** webexact no longer auto-opens the latest note or renders the
+  strict-checklist UI; archive/trash deselect; editor min-height 280 honoured;
+  folder rows lose the invented count/delete-X and stroke accent when active;
+  selected label weight 400 in webexact; copy button uses Feather WebIconCopy
+  and the flash colour no longer paints (web CSS overrides it); card-pin and
+  tag-chip X lose the invented IconButton hover fill; empty-title/preview
+  fallbacks match the web; image UI gated out of webexact; search-pill width
+  is min(560px, 46vw) exactly; date times are unpadded ("9:05").
+
+### Harness defects found by the audits' verification rounds
+
+* login3x killed the first app by a PID lost in a command substitution, so a
+  second gated instance sat on top of the unlocked one (unlock-board 9.201
+  again).  Kills now resolve the PID from the window; the board poll also
+  requires the gate heading to be gone, waits 30s on pass 1, and waits for two
+  identical consecutive frames before capturing.
+
+### Verification (3 fresh rounds each, byte-identical frames)
+
+Notes 786/787/788 (787's comparison truncated by a server restart; its scores
+match through card-hover): login 0.997, wrong 1.034, unlock 1.349, relock
+1.000, views 1.349/0.982/0.786/0.780/0.782, card-hover 1.360, toggled 1.063,
+compact 0.509, editor 1.810.  12 states (789): search 1.437/1.377/0.977 (was
+2.920/2.871/2.352), editor+heads 1.809-1.810, colourpop 2.034, swatch 2.052,
+copy-flash 1.831.
+
+Calendar 790/791/792 byte-identical: login 1.136, month 1.993, day 1.358,
+week 1.746, year 3.544-3.548, modal 1.722, sidebar 1.441, today 1.832.
+Seeded hover re-verified on the new layout at factors 1.119/1.116.
+
+Still not 98% under S12, and not claimed: the strict failures that remain are
+the antialiasing band (the AA-tolerant score reaches 98 on most frames; the
+rest sit in the local-colour residue characterized in v1.1.68).  Every non-AA
+discrepancy the three audits found is closed above.

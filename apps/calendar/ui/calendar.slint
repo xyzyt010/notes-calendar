@@ -34,9 +34,11 @@ component SwitcherButton inherits Rectangle {
     horizontal-stretch: 1;
     border-radius: 15px;
     background: root.selected ? Theme.surface : transparent;
-    drop-shadow-blur: root.selected ? 6px : 0px;
-    drop-shadow-color: #00000030;
-    animate background { duration: 130ms; easing: ease-out; }
+    // Web .sw-btn.active shadow: 0 1px 4px #00000040 (calendar.html:47-48).
+    drop-shadow-blur: root.selected ? 4px : 0px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #00000040;
+    animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -48,13 +50,15 @@ component SwitcherButton inherits Rectangle {
         Text {
             text: root.label;
             font-size: 12px;
-            font-weight: root.selected ? 700 : 500;
+            // Web .sw-btn is 600 in BOTH states (calendar.html:47); only the
+            // colour changes.
+            font-weight: 600;
             color: root.selected ? Theme.accent : Theme.text-dim;
             horizontal-alignment: center;
             // web .sw-btn { transition:background .13s, color .13s } - the
             // label colour is part of the transition, so without this it
             // snapped while the pill behind it cross-faded.
-            animate color { duration: 130ms; easing: ease-out; }
+            animate color { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
         }
     }
 }
@@ -147,6 +151,7 @@ export component MainWindow inherits Window {
     callback month-clicked(int);       // year view → month index
     callback year-day-clicked(int, int); // month index, day
     callback week-event-clicked(string, int);
+    callback week-header-clicked(int);     // week column index -> Day view
     callback save-event();
     callback cancel-event();
     callback delete-event();
@@ -364,8 +369,15 @@ export component MainWindow inherits Window {
                                 HorizontalLayout {
                                     alignment: center;
                                     spacing: 7px;
-                                    WebIconCalendarPlus { stroke-color: Theme.on-accent; preferred-width: 17px; preferred-height: 17px; }
-                                    Text { text: "Create"; font-size: 13px; font-weight: 700; color: Theme.on-accent; vertical-alignment: center; }
+                                    // filter:brightness(1.08) brightens glyph and
+                                    // text too: on-accent #0b326e -> #0c3677.
+                                    WebIconCalendarPlus {
+                                        stroke-color: newTouch.has-hover ? #0c3677 : Theme.on-accent;
+                                        preferred-width: 17px; preferred-height: 17px;
+                                        animate stroke-color { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                                    }
+                                    Text { text: "Create"; font-size: 13px; font-weight: 700; color: newTouch.has-hover ? #0c3677 : Theme.on-accent; vertical-alignment: center;
+                                        animate color { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); } }
                                 }
                             }
                         }
@@ -438,8 +450,8 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
                                         }
-                                        IconButton { size: 26px; clicked => { root.mini-month-nav(-1); } WebIconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
-                                        IconButton { size: 26px; clicked => { root.mini-month-nav(1); } WebIconChevronRight { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
+                                        IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(-1); } WebIconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
+                                        IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(1); } WebIconChevronRight { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
                                     }
                                     // weekday header (web .mini-wd: margin 2px 0 2px, single letters)
                                     HorizontalLayout {
@@ -616,12 +628,16 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.upcoming.length == 0:
+                                // Web renders this as .side-note (border:none inline):
+                                // 10.5px, padding 8px 10px (calendar.html:88,402).
                                 HorizontalLayout {
-                                    padding-left: 6px;
-                                    padding-top: 2px;
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
                                     Text {
                                         text: "Nothing upcoming yet.";
-                                        font-size: 11.5px;
+                                        font-size: 10.5px;
                                         color: Theme.text-faint;
                                     }
                                 }
@@ -629,10 +645,12 @@ export component MainWindow inherits Window {
                             Rectangle {} // spring
                             Divider {}
                             HorizontalLayout {
-                                padding-left: 6px;
-                                padding-top: 6px;
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
                                 Text {
-                                    text: "Local-first · Private";
+                                    text: "Local-first · Private · All your calendars";
                                     font-size: 10.5px;
                                     color: Theme.text-faint;
                                 }
@@ -672,6 +690,7 @@ export component MainWindow inherits Window {
                             now-min: root.now-min;
                             event-clicked(id, day) => { root.week-event-clicked(id, day); }
                             slot-clicked(day, minutes) => { root.slot-clicked(day, minutes); }
+                            header-clicked(i) => { root.week-header-clicked(i); }
                         }
                     if root.view == 2:
                         MonthView {
@@ -742,7 +761,8 @@ export component MainWindow inherits Window {
         }
 
         // ============ REMINDER BANNER ============
-        if root.reminder-visible:
+        // The web has no reminder banner (or reminder fields); native-only.
+        if root.reminder-visible && !Theme.web-exact:
             reminderBanner := Rectangle {
                 y: 76px;
                 height: 52px;

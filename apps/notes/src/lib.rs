@@ -224,7 +224,8 @@ fn rel_time(dt: DateTime<chrono::Utc>) -> String {
     let now = Local::now();
     // The web labels dates with `toLocaleTimeString([], {hour:"numeric"})` and
     // its locale is en-GB, so it renders a 24-hour clock ("Today, 13:09").
-    let time = local.format("%H:%M").to_string();
+    // Web hour:'numeric' -> no leading zero ("9:05", not "09:05").
+    let time = local.format("%-H:%M").to_string();
     if local.date_naive() == now.date_naive() {
         format!("Today, {time}")
     } else if local.date_naive() == now.date_naive() - chrono::Duration::days(1) {
@@ -516,11 +517,13 @@ fn estimate_card_height_px_d(title: &str, preview: &str, clamp_lines: i32, card_
 }
 
 // Web cards show no image strip; image height no longer budgeted.
-fn editor_body_height_px(body: &str, width_px: f32) -> f32 {
+fn editor_body_height_px(body: &str, width_px: f32, webexact: bool) -> f32 {
     // Strict-checklist notes open in checklist mode: the editor renders
     // 40px rows plus a 36px add-item row, not wrapped text lines — the
     // line-based estimate clipped the last row into the scroll area.
-    if is_strict_checklist(body) {
+    // In web-exact the web editor is always a plain textarea of raw markdown
+    // (notes.html:203), so the checklist sizing never applies there.
+    if !webexact && is_strict_checklist(body) {
         let items = parse_checklist_items(body).len().max(1);
         return (items as f32 * 44.0 + 46.0).clamp(140.0, 460.0);
     }
@@ -530,7 +533,9 @@ fn editor_body_height_px(body: &str, width_px: f32) -> f32 {
         lines += ((line.chars().count().max(1) as f32) / cpl).ceil() as usize;
     }
     let lines = lines.max(1);
-    (10.0 + lines as f32 * 23.2).clamp(90.0, 460.0)
+    // Web .editor-content has min-height:280px (notes.html:97).
+    let min_h = if webexact { 280.0 } else { 90.0 };
+    (10.0 + lines as f32 * 23.2).clamp(min_h, 460.0)
 }
 
 fn styled_markdown(text: &str) -> slint::StyledText {
@@ -1639,7 +1644,7 @@ fn suggestions_for_body(state: &AppState, body: &str) -> Vec<String> {
 fn editor_body_changed(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     let body: String = ui.get_editor_body().into();
     ui.set_word_count(word_count(&body));
-    ui.set_editor_body_height(editor_body_height_px(&body, 560.0));
+    ui.set_editor_body_height(editor_body_height_px(&body, 560.0, state.borrow().prefs.layout == "webexact"));
     ui.set_editor_markdown(styled_markdown(&body));
     ui.set_checklist_items(ModelRc::new(VecModel::from(parse_checklist_items(&body))));
     let links: Vec<SharedString> = parse_wiki_links(&body).into_iter().map(shared).collect();
@@ -2147,7 +2152,7 @@ fn load_note_images(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note_id: Uui
 fn apply_to_editor(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note: &ycore::model::Note) {
     ui.set_editor_title(note.title.clone().into());
     ui.set_editor_body(note.body.clone().into());
-    ui.set_editor_body_height(editor_body_height_px(&note.body, 560.0));
+    ui.set_editor_body_height(editor_body_height_px(&note.body, 560.0, state.borrow().prefs.layout == "webexact"));
     let tags: Vec<SharedString> = note.tags.iter().map(|t| shared(t.clone())).collect();
     ui.set_editor_tags(ModelRc::new(VecModel::from(tags)));
     ui.set_editor_pinned(note.pinned);
@@ -2162,7 +2167,8 @@ fn apply_to_editor(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note: &ycore:
     ui.set_color_popover_open(false);
     ui.set_editor_markdown(styled_markdown(&note.body));
     ui.set_checklist_items(ModelRc::new(VecModel::from(parse_checklist_items(&note.body))));
-    ui.set_editor_checklist_mode(is_strict_checklist(&note.body));
+    // Web-exact always edits raw markdown in a textarea (notes.html:203).
+    ui.set_editor_checklist_mode(state.borrow().prefs.layout != "webexact" && is_strict_checklist(&note.body));
     let links: Vec<SharedString> = parse_wiki_links(&note.body).into_iter().map(shared).collect();
     ui.set_editor_links(ModelRc::new(VecModel::from(links)));
     ui.set_timestamp_created(shared(note.created_at.with_timezone(&Local).format("%b %d, %Y · %I:%M %p").to_string()));
@@ -2349,7 +2355,9 @@ pub fn run_ui() -> anyhow::Result<()> {
         refresh_graph(&state, &ui);
     }
     let preselect_last = std::env::var("YELLOD_NOTES_OPEN_LAST").map(|v| v != "0").unwrap_or(true);
-    if !state.borrow().vault_cfg.enabled && preselect_last {
+    // Web boots to the empty editor with nothing selected (notes.html:658-665);
+    // auto-opening the latest note is a native-layout behaviour only.
+    if !state.borrow().vault_cfg.enabled && preselect_last && state.borrow().prefs.layout != "webexact" {
         let s = state.borrow();
         let first = notes_store::list_notes_with_key(&s.db, &notes_store::ListFilter::default(), s.vault_key.as_ref());
         if let Ok(first) = first {
@@ -2752,6 +2760,8 @@ pub fn run_ui() -> anyhow::Result<()> {
                 }
                 drop(s);
                 show_toast_and_refresh(&st, &ui2, if was_archived { "Unarchived" } else { "Archived" });
+                // Web archive toggle clears the selection (notes.html:616-623).
+                deselect_after_leaving_view(&st, &ui2);
             }
         });
     }
@@ -2770,6 +2780,8 @@ pub fn run_ui() -> anyhow::Result<()> {
                 }
                 drop(s);
                 show_toast_and_refresh(&st, &ui2, "Moved to Trash");
+                // Web trash toggle clears the selection (notes.html:632-639).
+                deselect_after_leaving_view(&st, &ui2);
             }
         });
     }
@@ -3108,7 +3120,7 @@ pub fn run_ui() -> anyhow::Result<()> {
                     if st.borrow().prefs.layout == "graph" {
                         refresh_graph(&st, &ui2);
                     }
-                    if std::env::var("YELLOD_NOTES_OPEN_LAST").map(|v| v != "0").unwrap_or(true) {
+                    if std::env::var("YELLOD_NOTES_OPEN_LAST").map(|v| v != "0").unwrap_or(true) && st.borrow().prefs.layout != "webexact" {
                         let s2 = st.borrow();
                         if !s2.vault_cfg.enabled {
                             if let Ok(first) = notes_store::list_notes_with_key(
