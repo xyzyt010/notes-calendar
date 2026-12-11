@@ -61,7 +61,7 @@ export component VaultView inherits Rectangle {
                             font-size: 13px;
                             color: Theme.text;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             edited => { root.filter-changed(self.text); }
                             horizontal-stretch: 1;
                         }
@@ -155,7 +155,7 @@ export component VaultView inherits Rectangle {
                                 letter-spacing: -0.3px;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
-                                selection-background-color: Theme.accent-soft;
+                                selection-background-color: Theme.selection-bg;
                                 edited => { root.title-edited(self.text); }
                             }
                             IconButton { size: 44px; clicked => { root.pin-toggled(); } if root.pinned: IconPinFilled { stroke-color: Theme.text; preferred-width: 22px; preferred-height: 22px; } if !root.pinned: IconPin { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
@@ -184,7 +184,7 @@ export component VaultView inherits Rectangle {
                                 preferred-height: 460px;
                                 font-size: 13px;
                                 color: Theme.text;
-                                selection-background-color: Theme.accent-soft;
+                                selection-background-color: Theme.selection-bg;
                                 edited => { root.source-edited(); }
                             }
                         HorizontalLayout {

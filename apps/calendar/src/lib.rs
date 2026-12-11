@@ -634,11 +634,17 @@ fn mini_month(
 
 fn upcoming_events(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    _visible: &std::collections::HashSet<Uuid>,
 ) -> Vec<UpcomingEvent> {
+    // Web renderUpcoming() (calendar.html:394-398) reads state.events - the
+    // load window now-30d..now+120d - with NO visibility filter: events on
+    // hidden calendars and orphans (calendar deleted) all appear.  The
+    // native filtered to visible calendars over a 90-day window.
     let now = Utc::now();
-    let window_end = now + Duration::days(90);
-    let mut list = occurrences_in_range(events, visible, now, window_end);
+    let window_end = now + Duration::days(120);
+    let all_calendars: std::collections::HashSet<Uuid> =
+        events.iter().filter_map(|e| e.calendar_id).collect();
+    let mut list = occurrences_in_range(events, &all_calendars, now, window_end);
     list.sort_by_key(|(_, occ)| *occ);
     list.dedup_by(|a, b| a.0.id == b.0.id && a.1 == b.1);
     list.into_iter()
@@ -654,11 +660,19 @@ fn upcoming_events(
 }
 
 fn sidebar_calendars(state: &AppState, events: &[Event]) -> Vec<SidebarCalendar> {
+    // Web counts come from state.events - the load window
+    // [now-30d, now+120d] with the server's overlap test
+    // (start < to && end > from, events_in_range) - not every stored event.
+    let win_from = Utc::now() - Duration::days(30);
+    let win_to = Utc::now() + Duration::days(120);
     state
         .calendars
         .iter()
         .map(|c| {
-            let count = events.iter().filter(|e| e.calendar_id == Some(c.id)).count();
+            let count = events
+                .iter()
+                .filter(|e| e.calendar_id == Some(c.id) && e.start < win_to && e.end > win_from)
+                .count();
             SidebarCalendar {
                 id: c.id.to_string().into(),
                 name: c.name.clone().into(),
@@ -1138,6 +1152,16 @@ pub fn run_ui() -> anyhow::Result<()> {
             ui2.set_signed_in(true);
             eprintln!("[calendar] sign-in user={} pass_len={} (local-only: no session to end)",
                       user, pass.len());
+        });
+    }
+    {
+        // The login password caret sits after the dots (5.46 CSS px each on
+        // the web); Slint has no string length, so Rust computes the offset.
+        let ui2 = ui.clone_strong();
+        ui.on_login_pass_changed(move || {
+            let pw = ui2.get_login_password();
+            let off = pw.chars().count() as f32 * 5.46;
+            ui2.set_login_pass_caret_off((off * 1000.0).round() / 1000.0);
         });
     }
     {

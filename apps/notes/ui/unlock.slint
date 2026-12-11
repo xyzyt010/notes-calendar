@@ -97,7 +97,7 @@ export component UnlockOverlay inherits Rectangle {
                             font-size: 14.5px;
                             color: Theme.text;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             text <=> root.password;
                             key-pressed(event) => {
                                 if event.text == "\n" {
@@ -143,7 +143,7 @@ export component UnlockOverlay inherits Rectangle {
                                 font-size: 15px;
                                 color: Theme.text;
                                 vertical-alignment: center;
-                                selection-background-color: Theme.accent-soft;
+                                selection-background-color: Theme.selection-bg;
                                 text <=> root.confirm;
                                 key-pressed(event) => {
                                     if event.text == "\n" { root.create-vault(); return accept; }

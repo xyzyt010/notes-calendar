@@ -67,7 +67,7 @@ export component NewNoteComposer inherits Rectangle {
                         font-weight: 500;
                         color: Theme.text;
                         vertical-alignment: center;
-                        selection-background-color: Theme.accent-soft;
+                        selection-background-color: Theme.selection-bg;
                         edited => { root.content-changed(); }
                     }
                     if root.title == "":
@@ -94,7 +94,7 @@ export component NewNoteComposer inherits Rectangle {
                         wrap: word-wrap;
                         font-size: 16px;
                         color: Theme.text;
-                        selection-background-color: Theme.accent-soft;
+                        selection-background-color: Theme.selection-bg;
                         edited => { root.content-changed(); }
                     }
                     if root.body == "":

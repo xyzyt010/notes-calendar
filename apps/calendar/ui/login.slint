@@ -40,6 +40,7 @@ export component LoginOverlay inherits Rectangle {
 
     callback sign-in();
     callback forgot();
+    callback pass-changed();
 
     // Web `<input id="username" autofocus>`: the deployed app focuses the
     // username field the moment the gate mounts, so its 1px ring is the accent
@@ -67,7 +68,7 @@ export component LoginOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: min(380px, parent.width - 48px);
+                width: min(380px, parent.width * 0.9);
                 height: card.preferred-height;
                 border-radius: 16px;
                 background: Theme.card-bg;
@@ -113,8 +114,8 @@ export component LoginOverlay inherits Rectangle {
                         text: "Calendar";
                         font-size: 24px;
                         font-weight: 600;
-                        // web h1 letter-spacing -0.3px
-                        letter-spacing: -0.3px;
+                        // calendar.html:26 declares NO letter-spacing on this h1
+                        // (the notes card's -0.3px was ported here by mistake).
                         color: Theme.text;
                         horizontal-alignment: center;
                         height: 33px;
@@ -165,14 +166,25 @@ export component LoginOverlay inherits Rectangle {
                             font-size: 14.5px;
                             color: Theme.text;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             selection-foreground-color: Theme.text;
                             text <=> root.username;
+                            // The web card is a <form>: Enter in ANY field submits it.
                             key-pressed(event) => {
-                                if event.text == "\n" { passInput.focus(); return accept; }
+                                if event.text == "\n" { root.sign-in(); return accept; }
                                 reject
                             }
                         }
+                        if root.username == "":
+                            Text {
+                                x: 15px;
+                                width: parent.width - 30px;
+                                height: 100%;
+                                text: "Username";
+                                font-size: 14.5px;
+                                color: Theme.text-faint;
+                                vertical-alignment: center;
+                            }
                     }
                     Rectangle { height: 12px; }
 
@@ -184,19 +196,32 @@ export component LoginOverlay inherits Rectangle {
                         border-width: 1px;
                         border-color: passInput.has-focus ? Theme.accent : transparent;
                         // NO animate - calendar.html:29 has no transition on the inputs.
-                        // the dots Chrome draws, then its caret after them
+                        // Chrome's caret in the focused password field, after the
+                        // dots - ported from the notes login (same measured card).
+                        passCaret := Rectangle {
+                            x: 16.5px + root.pass-caret-off;
+                            y: (parent.height - 21px) / 2;
+                            width: 0.8px;
+                            height: 21px;
+                            background: Theme.text;
+                            visible: passInput.has-focus;
+                        }
                         passInput := TextInput {
-                            x: 15px;
-                            y: 0px;
+                            // Web dot pitch: Chrome's password dots are tight circles
+                            // 5.46px apart; Slint's mask glyph advances 0.907em, so a
+                            // 5.6px font size lands the dots on the web's pitch, and
+                            // the field sits 1.5px right of the placeholder's edge.
+                            font-size: 5.6px;
+                            x: 16.5px;
                             width: parent.width - 30px;
                             height: 100%;
-                            font-size: 14.5px;
                             color: Theme.text;
                             vertical-alignment: center;
                             input-type: InputType.password;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             selection-foreground-color: Theme.text;
                             text <=> root.password;
+                            edited => { root.pass-changed(); }
                             key-pressed(event) => {
                                 if event.text == "\n" { root.sign-in(); return accept; }
                                 reject

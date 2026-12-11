@@ -121,6 +121,7 @@ export component TimelineView inherits Rectangle {
                                 chipTouch := TouchArea {
                                     width: chipText.preferred-width + 12px;
                                     height: 26px;
+                                    mouse-cursor: pointer;
                                     clicked => { root.event-clicked(chipItem.id, 0); }
                                     Rectangle {
                                         border-radius: 4px;
@@ -167,6 +168,7 @@ export component TimelineView inherits Rectangle {
                                         chipTouchD := TouchArea {
                                             width: chipTextD.preferred-width + 12px;
                                             height: 26px;
+                                            mouse-cursor: pointer;
                                             clicked => { root.event-clicked(chipItem.id, 0); }
                                             Rectangle {
                                                 border-radius: 4px;
@@ -255,6 +257,7 @@ export component TimelineView inherits Rectangle {
                                     // Day view: blocks hidden with the lines (the
                                     // web's 0-wide time-col paints none of them).
                                     visible: root.week-mode;
+                                    mouse-cursor: pointer;
                                     x: (block.col / block.cols) * (columnRect.width - 2 * root.blk-inset-x);
                                     width: Math.max(0px, (columnRect.width - 2 * root.blk-inset-x) / block.cols);
                                     y: block.top-min * root.ppm;
@@ -438,6 +441,7 @@ export component MonthView inherits Rectangle {
                     cellTouch := TouchArea {
                         width: 100%;
                         height: 100%;
+                        mouse-cursor: pointer;
                         clicked => { root.cell-clicked(i); }
                     }
 
@@ -473,6 +477,7 @@ export component MonthView inherits Rectangle {
                             chipTouch := TouchArea {
                                 width: 100%;
                                 height: 17px;
+                                mouse-cursor: pointer;
                                 clicked => { root.chip-clicked(chipItem.id); }
                                 Rectangle {
                                     border-radius: 4px;
@@ -497,9 +502,11 @@ export component MonthView inherits Rectangle {
                             }
                     }
 
-                    // the shared cell lines, drawn last so they sit on top
-                    if Math.mod(i, 7) != 6:
-                        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: Theme.border; }
+                    // the shared cell lines, drawn last so they sit on top.
+                    // Web .day-cell carries border-right on EVERY cell - the
+                    // month grid has no :last-child exception (only .week-col
+                    // does) - so the last column's rule paints at the pane edge.
+                    Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: Theme.border; }
                     Rectangle { x: 0px; y: parent.height - 1px; width: 100%; height: 1px; background: Theme.border; }
                     // NO accent ring on the selected cell: the web only
                     // selected state is .day-cell.selected { background:
@@ -557,6 +564,7 @@ export component YearView inherits Rectangle {
             monthTouch := TouchArea {
                     width: 100%;
                     height: 100%;
+                    mouse-cursor: pointer;
                     clicked => { root.month-clicked(mi); }
                 }
 
@@ -636,8 +644,12 @@ export component YearView inherits Rectangle {
                                 Text {
                                     text: dayCell.day;
                                     font-size: 10.5px;
-                                    font-weight: dayCell.today ? 700 : (dayCell.busy ? 600 : 400);
-                                    color: dayCell.today ? Theme.on-accent : (dayCell.busy ? Theme.accent : Theme.text);
+                                    // Web appends the today style first, then the
+                                    // hasEvents style (calendar.html:702), so on a
+                                    // busy today the LATER color/weight win: accent
+                                    // text on the accent fill at 600.
+                                    font-weight: dayCell.busy ? 600 : (dayCell.today ? 700 : 400);
+                                    color: dayCell.busy ? Theme.accent : (dayCell.today ? Theme.on-accent : Theme.text);
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }

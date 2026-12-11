@@ -1899,3 +1899,100 @@ Still not 98% under S12, and not claimed: the strict failures that remain are
 the antialiasing band (the AA-tolerant score reaches 98 on most frames; the
 rest sit in the local-colour residue characterized in v1.1.68).  Every non-AA
 discrepancy the three audits found is closed above.
+
+---
+
+## v1.1.74 - the remaining audit items: behaviour, selection colour, keyboard scope
+
+### Notes
+
+* **Empty-body placeholder** painted over the tag row (it was a sibling after
+  the scroll area).  It is now anchored where the textarea's first line starts
+  (tag row 36 + the 6px #editorBody padding-top in web-exact).
+* **Folder order**: the web renders ONE sidebar list - views All..Trash, then
+  folders (notes.html:358-367).  The native listed folders first in every
+  layout; in web-exact the folder loop now sits after Trash, and the native
+  layouts keep their section (same rows, moved wholesale).
+* **New-note flow** (notes.html:596-604): resets to the All view and clears
+  folder/tag, focuses the title (new title-focus-token), and empty-editor
+  clicks create a note (notes.html:472, both empty-editor instances).  The
+  header is NOT touched by new-note - the web doesn't either (literal).
+* **View switching**: maybeDeselect now only deselects when the open note is
+  filtered out (notes.html:395-400), not on every switch.  Folder click
+  toggles off (notes.html:384).  #listHeader is an explicit string set by the
+  handlers exactly as setView/setFolder/setTag set it - including the quirks
+  (toggling a folder off still reads FOLDER).
+* **Keyboard scope** (notes.html:650-655): in pure-web mode the only shortcuts
+  are (Ctrl|Meta)+N, (Ctrl|Meta)+K and Escape-in-search (clears search-text,
+  blurs via the scope, returns accept).  Ctrl+F no longer opens the native
+  find bar in web-exact; Ctrl+L/doodle/back-on-Esc stay native-only.  Ctrl+K
+  now focuses AND selects-all (SearchBar gained input-focused mirroring so
+  the scope can reproduce the web's activeElement check).
+* **Scrollbar thumbs**: sidebar and list-pane Flickables gained the web's
+  ::-webkit-scrollbar thumb (10px, surface-3, radius 5) as viewport overlays,
+  same construction as the editor's existing thumb.  Web-exact/pure-web only.
+* **Prefs**: layout 6 forces sort=Updated, pinned-first, show-dates and dark
+  at load (the web has no settings), plus sort/pinned-first forcing in the
+  filter/partition paths so a runtime settings toggle cannot leak in.
+* **Search semantics**: ListFilter.plain_substring (web-exact only) replaces
+  FTS term-AND prefix matching with the web's single case-insensitive
+  substring over title+' '+body (notes.html:311).
+
+### Calendar
+
+* Dialog title takes focus on open (evTitle.focus(), calendar.html:785);
+  document keydown (Ctrl|Meta)+N and Escape-closes-modal via a FocusScope
+  ancestor, matching calendar.html:844-848.
+* Upcoming reads ALL windowed events (hidden calendars and orphans included,
+  calendar.html:394-398) over now..now+120d instead of visible-only over
+  90d; sidebar counts use the server load window [now-30d, now+120d] with
+  the events_in_range overlap test instead of every stored event.
+* Switcher segments are content-width (text + 28px, the .sw-btn padding)
+  stretching evenly into the measured 248.4px track.  A shrink-to-fit track
+  was tried first and REVERTED: Slint's solver squeezed the segments
+  whenever the long day/week date title grew its box (label centres drifted
+  up to 50 device px and the year frame was unreachable by click).
+* Mini busy-dot at bottom:2px -> y = h-5 (was h-3.5).  Month grid paints the
+  last column's right border (no :last-child exception in the month grid).
+  Year today+busy follows the web's style-append order: busy accent text at
+  600 wins over today's on-accent/700 on the accent fill.  Pointer cursors
+  on cal-rows, up-items, month cells/chips, all-day chips, event blocks and
+  year cells (all carry cursor:pointer in the deployed CSS).
+* UPCOMING header spacer moved ABOVE the header (the web's margin-top:6px is
+  on the header box; it sat below, header 6px high / list 6px low).
+* <=900px: sidebar hidden (media query beats the hamburger), logo wordmark
+  and date title visibility-gated.  Visibility rather than `if` because an
+  if-element in the topbar row perturbed the solver enough to move the
+  switcher labels (measured, rounds 800-802); the boxes keep their slots at
+  <=900px, a known small divergence from display:none - the right-hand
+  cluster is spacer-anchored so its position is unaffected either way.
+* Login card ported from the notes card where the calendar's had drifted:
+  card width min(380px, 90vw) (was parent-48px), h1 letter-spacing removed
+  (calendar.html:26 declares none), username placeholder restored, Enter in
+  the username field submits the form (it moved focus instead), password
+  dots at the measured 5.46px pitch with the post-dots caret rectangle.
+
+### Selection colour (probed, not guessed)
+
+The deployed CSS declares no ::selection, so Chrome's UA default applies.
+Probed on the VM's Chrome (headless, deployed page, range + input
+selections): the highlight is white at ~35% alpha over both #131314
+((105,105,106)) and #232425 ((112,112,112)).  Theme.selection-bg (#FFFFFF59)
+now backs every text-selection paint; the <mark> paint hack keeps mark-bg.
+accent-soft itself is unchanged (selected cells/tags still use it - not
+text selection).
+
+### Verification (3+ fresh rounds each)
+
+Notes 800/801/802: frames byte-identical to v1.1.73 (the seeded frames do
+not exercise folders, the empty editor, or selection - those changes are
+interactive-state only).  Notes12-800/801 unchanged (search 1.437/1.377/
+0.977).  Calendar 803/804/805/806: login 1.115 (was 1.136), month
+1.975-1.984 (1.993), day 1.314-1.346 (1.358), week 1.726-1.744 (1.746), year
+3.52 (3.544), modal 1.722-1.733 (1.722), sidebar 1.43 (1.441), today
+1.816-1.824 (1.832).  ycore storage tests pass (9/9).
+
+Metric re-measured (tools/parity98.py on rounds 801/805): S12 >= 98 on 11/36
+frames, median 97.47 - unchanged, as expected: this batch closed
+behavioural/state defects the still frames cannot show, not rasterisation.
+Strict 98% S12 parity remains disproven and unclaimed.

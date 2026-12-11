@@ -38,6 +38,8 @@ export component EditorPane inherits Rectangle {
     in-out property <int> mode: 0;                 // 0 write · 1 split · 2 read
     in-out property <bool> checklist-mode: false;
     in-out property <bool> find-open: false;
+    // Web #newNoteBtn focuses #editorTitle after creating (notes.html:603).
+    in-out property <int> title-focus-token: 0;
     private property <bool> copy-flash: false;
     // Web copy feedback: the copy button stays accent for 900ms.
     copyTimer := Timer {
@@ -104,6 +106,8 @@ export component EditorPane inherits Rectangle {
         // keystroke after the first into the note text, corrupting it).
         bodyInput.set-selection-offsets(root.find-selection-offset, root.find-selection-offset + root.find-selection-length);
     }
+
+    changed title-focus-token => { titleInput.focus(); }
 
     changed find-open => {
         // The find bar animates 0 -> 38px (150ms); focus() during the
@@ -184,7 +188,7 @@ export component EditorPane inherits Rectangle {
                         letter-spacing: Theme.web-exact ? -0.3px : 0px;
                         color: Theme.text;
                         vertical-alignment: center;
-                        selection-background-color: Theme.accent-soft;
+                        selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-title;
                         edited => { root.content-changed(); }
@@ -232,7 +236,7 @@ export component EditorPane inherits Rectangle {
                             font-size: 14px;
                             color: Theme.text;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             edited => { root.find-changed(); }
                             key-pressed(event) => {
                                 if event.text == "\n" {
@@ -470,7 +474,7 @@ export component EditorPane inherits Rectangle {
                         // measured 13% too airy (65 vs 58 device px per gap).
                         line-height-factor: Theme.web-exact ? 1.18 : 1.4;
                         color: Theme.text;
-                        selection-background-color: Theme.accent-soft;
+                        selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-body;
                         edited => { root.content-changed(); }
@@ -553,8 +557,15 @@ export component EditorPane inherits Rectangle {
                 }
             }
 
-            if root.editor-body == "" && !root.checklist-mode:
-                Text { x: 20px; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
+            // Web #editorBody's placeholder paints INSIDE the textarea, below
+            // #tagRow (notes.html:203).  This overlay used to sit as a sibling
+            // AFTER bodyArea, so it painted over the tag row's line.  Anchor it
+            // to where bodyInput's first line starts: tag row 36px + the 6px
+            // #editorBody padding-top (web-exact), or the 10px layout spacing
+            // in the native layouts; bodyArea is nudged -5px in web-exact and
+            // padded 26px, so its text column starts at 21px.
+            if root.editor-body == "" && !root.checklist-mode && root.mode != 2 && (Theme.web-exact || root.current-images.length == 0):
+                Text { x: Theme.web-exact ? 21px : 20px; y: Theme.web-exact ? 42px : 46px; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
         // ===== Footer (web .editor-actions) — the web has no action bar =====
@@ -731,20 +742,22 @@ export component EditorPane inherits Rectangle {
                                 background: Theme.note-color(idx);
                                 swTa1 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
                                 // Web .color-pop .sw:hover { transform:scale(1.15) }
-                                // with a .12s transition: 20x28 -> 23x32 about the
-                                // centre, which is what the -1.5px / -2px offsets do.
+                                // with a .12s transition: 20x28 -> 23x32.2 about the
+                                // centre (offsets -1.5 / -2.1), and the transform
+                                // scales the 1.5px border and 6px radius with it
+                                // (1.725px / 6.9px at full hover).
                                 Rectangle {
                                     width: swTa1.has-hover ? 23px : 20px;
-                                    height: swTa1.has-hover ? 32px : 28px;
+                                    height: swTa1.has-hover ? 32.2px : 28px;
                                     x: swTa1.has-hover ? -1.5px : 0px;
-                                    y: swTa1.has-hover ? -2px : 0px;
-                                    border-radius: 6px;
+                                    y: swTa1.has-hover ? -2.1px : 0px;
+                                    border-radius: swTa1.has-hover ? 6.9px : 6px;
                                     background: Theme.note-color(idx);
-                                    border-width: 1.5px;
+                                    border-width: swTa1.has-hover ? 1.725px : 1.5px;
                                     // Web .sw.on { border-color:var(--text) };
                                     // every other swatch keeps a transparent ring.
                                     border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                    animate width, height, x, y { duration: 120ms; }
+                                    animate width, height, x, y, border-radius, border-width { duration: 120ms; }
                                 }
                             }
                     }
@@ -779,14 +792,14 @@ export component EditorPane inherits Rectangle {
                                     swTa2 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
                                     Rectangle {
                                         width: swTa2.has-hover ? 23px : 20px;
-                                        height: swTa2.has-hover ? 32px : 28px;
+                                        height: swTa2.has-hover ? 32.2px : 28px;
                                         x: swTa2.has-hover ? -1.5px : 0px;
-                                        y: swTa2.has-hover ? -2px : 0px;
-                                        border-radius: 6px;
+                                        y: swTa2.has-hover ? -2.1px : 0px;
+                                        border-radius: swTa2.has-hover ? 6.9px : 6px;
                                         background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
-                                        border-width: 1.5px;
+                                        border-width: swTa2.has-hover ? 1.725px : 1.5px;
                                         border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                        animate width, height, x, y { duration: 120ms; }
+                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; }
                                     }
                                 }
                         }
@@ -801,14 +814,14 @@ export component EditorPane inherits Rectangle {
                                     swTa3 := TouchArea { mouse-cursor: pointer; clicked => { root.color-pop-open = false; root.color-picked(idx); } }
                                     Rectangle {
                                         width: swTa3.has-hover ? 23px : 20px;
-                                        height: swTa3.has-hover ? 32px : 28px;
+                                        height: swTa3.has-hover ? 32.2px : 28px;
                                         x: swTa3.has-hover ? -1.5px : 0px;
-                                        y: swTa3.has-hover ? -2px : 0px;
-                                        border-radius: 6px;
+                                        y: swTa3.has-hover ? -2.1px : 0px;
+                                        border-radius: swTa3.has-hover ? 6.9px : 6px;
                                         background: Theme.note-color(idx);
-                                        border-width: 1.5px;
+                                        border-width: swTa3.has-hover ? 1.725px : 1.5px;
                                         border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                        animate width, height, x, y { duration: 120ms; }
+                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; }
                                     }
                                 }
                         }

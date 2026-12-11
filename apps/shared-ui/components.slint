@@ -448,6 +448,10 @@ export component SearchBar inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder: "Search your notes";
     in-out property <int> focus-token: 0;
+    // Mirrors the inner input's focus so the owner can reproduce the web's
+    // Escape-only-when-search-is-focused rule (notes.html:654).  One-way:
+    // has-focus is an `out` property and cannot be linked two-way.
+    in-out property <bool> input-focused: input.has-focus;
     // Web @media (max-width:900px) hides .search .kbd.
     in property <bool> compact: false;
     callback submitted();
@@ -457,7 +461,9 @@ export component SearchBar inherits Rectangle {
         input.focus();
     }
 
-    changed focus-token => { input.focus(); }
+    // Web Ctrl+K: `$('#searchInput').focus(); $('#searchInput').select();`
+    // (notes.html:653) - focusing alone left the caret where it was.
+    changed focus-token => { input.focus(); input.select-all(); }
 
     // Web .search input: 42px pill (radius 21), transparent 1px border
     // that turns accent on focus; the surface never changes on focus.
@@ -493,7 +499,7 @@ export component SearchBar inherits Rectangle {
             font-weight: 400;
             color: Theme.text;
             vertical-alignment: center;
-            selection-background-color: Theme.mark-bg;
+            selection-background-color: Theme.selection-bg;
             selection-foreground-color: Theme.text;
             single-line: true;
             edited => { root.submitted(); }
@@ -587,7 +593,7 @@ export component Input inherits Rectangle {
         font-family: root.font-family == "" ? "Noto Sans" : root.font-family;
         color: Theme.text;
         vertical-alignment: center;
-        selection-background-color: Theme.accent-soft;
+        selection-background-color: Theme.selection-bg;
         selection-foreground-color: Theme.text;
         single-line: true;
         edited => { root.edited = true; }

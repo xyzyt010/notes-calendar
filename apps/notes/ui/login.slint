@@ -61,7 +61,7 @@ export component LoginOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: min(380px, parent.width - 48px);
+                width: min(380px, parent.width * 0.9);
                 height: card.preferred-height;
                 border-radius: 16px;
                 background: Theme.card-bg;
@@ -146,7 +146,7 @@ export component LoginOverlay inherits Rectangle {
                             font-size: 14.5px;
                             color: Theme.text;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             // Web `autofocus` focuses the field AND puts the caret
                             // at position 0 (measured: the caret sits at the
                             // input's text origin, before "admin"), so match it.
@@ -205,7 +205,7 @@ export component LoginOverlay inherits Rectangle {
                             // its dots) sits 1.5px further right.
                             x: 16.5px;
                             vertical-alignment: center;
-                            selection-background-color: Theme.accent-soft;
+                            selection-background-color: Theme.selection-bg;
                             text <=> root.password;
                             key-pressed(event) => {
                                 if event.text == "\n" { root.sign-in(); return accept; }

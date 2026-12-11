@@ -201,7 +201,12 @@ impl AppState {
             } else {
                 Some(self.search.trim())
             },
-            sort: self.prefs.sort,
+            // Layout 6 is the web app: its sort is always pinned-first then
+            // updated_at desc (notes.html:314) and its search is ONE
+            // case-insensitive substring (notes.html:311) - prefs the web
+            // does not have must not leak into the parity layout.
+            plain_substring: self.prefs.layout == "webexact",
+            sort: if self.prefs.layout == "webexact" { NotesSort::Updated } else { self.prefs.sort },
             limit: 600,
         }
     }
@@ -1302,6 +1307,7 @@ fn refresh_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
             trashed: false,
             favorites_only: false,
             query: None,
+            plain_substring: false,
             sort: s.prefs.sort,
             limit: 600,
         };
@@ -1604,6 +1610,7 @@ fn recent_note_titles(state: &AppState, prefix: &str) -> Vec<String> {
         trashed: false,
         favorites_only: false,
         query: None,
+        plain_substring: false,
         sort: NotesSort::Title,
         limit: 600,
     };
@@ -1974,7 +1981,7 @@ fn refresh_list(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
         oth_summaries = summaries.iter().filter(|n| n.pinned).collect();
     } else if unfiltered && s.view == 0 {
         for n in &summaries {
-            if n.pinned && prefs.pinned_first {
+            if n.pinned && (prefs.pinned_first || prefs.layout == "webexact") {
                 pin_summaries.push(n);
             } else {
                 oth_summaries.push(n);
@@ -2028,7 +2035,7 @@ fn refresh_list(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
             others_heights.len()
         );
     }
-    let show_sections = s.view == 0 && !pinned_v.is_empty() && prefs.pinned_first;
+    let show_sections = s.view == 0 && !pinned_v.is_empty() && (prefs.pinned_first || prefs.layout == "webexact");
 
     let sectioned = show_sections;
     let (lefts, tops, col_of, total_h, eff_cols, pin_block_h, pin_cols, oth_cols, layout_pin_w, layout_oth_w) =
@@ -2217,6 +2224,22 @@ fn show_toast_and_refresh(state: &Rc<RefCell<AppState>>, ui: &MainWindow, msg: &
 }
 
 fn deselect_after_leaving_view(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
+    // Web maybeDeselect() (notes.html:395-400): the editor only closes when
+    // the open note is FILTERED OUT of the new view - switching to a view
+    // that still contains it keeps it open.  This used to deselect on every
+    // view/folder/tag switch.
+    let current = state.borrow().current_id;
+    let Some(id) = current else { return };
+    let present = {
+        let s = state.borrow();
+        let filter = s.list_filter();
+        notes_store::list_notes_with_key(&s.db, &filter, s.vault_key.as_ref())
+            .map(|list| list.iter().any(|n| n.id == id))
+            .unwrap_or(false)
+    };
+    if present {
+        return;
+    }
     let mut s = state.borrow_mut();
     s.current_id = None;
     s.editor_note_id = None;
@@ -2229,6 +2252,11 @@ fn deselect_after_leaving_view(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
 // editor holds a note with no title, no body and no attachments, remove it
 // instead of persisting a dead row. Returns the deleted id, if any.
 fn prune_empty_editor_note(state: &Rc<RefCell<AppState>>) -> Option<Uuid> {
+    // The web never deletes an empty note (notes.html:596-604 creates a real
+    // row and nothing removes it); pruning is a native-layout behaviour.
+    if state.borrow().prefs.layout == "webexact" {
+        return None;
+    }
     let id = state.borrow().editor_note_id?;
     if state.borrow().current_id != Some(id) {
         return None;
@@ -2283,7 +2311,18 @@ pub fn run_ui() -> anyhow::Result<()> {
     let dir = data_dir();
     std::fs::create_dir_all(&dir)?;
     let config_path = dir.join("config.json");
-    let loaded = load_config(&config_path);
+    let mut loaded = load_config(&config_path);
+    // Layout 6 IS the web app, and the web has no settings: its sort is
+    // pinned-first/updated (notes.html:314), dates always show, and the
+    // theme is always dark.  Force those prefs at load so a config written
+    // by another layout cannot silently change the parity layout.
+    let webexact_load = loaded.prefs.layout == "webexact";
+    if webexact_load {
+        loaded.prefs.sort = NotesSort::Updated;
+        loaded.prefs.pinned_first = true;
+        loaded.prefs.show_dates = true;
+        loaded.dark = true;
+    }
     let state = AppState {
         db: open_notes_db(&dir.join("notes.db"))?,
         config_path,
@@ -2385,9 +2424,23 @@ pub fn run_ui() -> anyhow::Result<()> {
                 let s = st.borrow();
                 let _ = create_from_state(&s, &note);
             }
+            // Web #newNoteBtn resets to the All view (notes.html:600) and
+            // focuses the title (notes.html:603).  It does NOT touch
+            // #listHeader - replicated literally.
+            {
+                let mut s = st.borrow_mut();
+                s.view = 0;
+                s.active_folder = None;
+                s.active_tag = None;
+            }
+            ui2.set_active_view(0);
+            ui2.set_active_folder(SharedString::new());
+            ui2.set_active_tag(SharedString::new());
             refresh_list(&st, &ui2);
             select_note(&st, &ui2, id);
             ui2.set_save_state(0);
+            let tok = ui2.get_title_focus_token() + 1;
+            ui2.set_title_focus_token(tok);
         });
     }
 
@@ -2438,6 +2491,14 @@ pub fn run_ui() -> anyhow::Result<()> {
             ui2.set_active_view(view);
             ui2.set_active_folder(SharedString::new());
             ui2.set_active_tag(SharedString::new());
+            // Web setView sets the header explicitly (notes.html:380).
+            ui2.set_list_header(shared(match view {
+                1 => "PINNED".to_string(),
+                2 => "FAVORITES".to_string(),
+                3 => "ARCHIVE".to_string(),
+                4 => "TRASH".to_string(),
+                _ => "ALL NOTES".to_string(),
+            }));
             refresh_list(&st, &ui2);
         });
     }
@@ -2448,16 +2509,20 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_folder_selected(move |id| {
             flush_note(&st, &ui2);
             let fid = Uuid::parse_str(&id).ok();
-            {
+            let active = {
                 let mut s = st.borrow_mut();
                 s.view = 0;
-                s.active_folder = fid;
+                // Web setFolder toggles: clicking the active folder clears it
+                // (notes.html:384) - but the header still reads FOLDER.
+                s.active_folder = if s.active_folder.is_some() && s.active_folder == fid { None } else { fid };
                 s.active_tag = None;
-            }
+                s.active_folder
+            };
             deselect_after_leaving_view(&st, &ui2);
             ui2.set_active_view(0);
-            ui2.set_active_folder(shared(id.to_string()));
+            ui2.set_active_folder(shared(active.map(|u| u.to_string()).unwrap_or_default()));
             ui2.set_active_tag(SharedString::new());
+            ui2.set_list_header(shared("FOLDER".to_string()));
             refresh_list(&st, &ui2);
         });
     }
@@ -2481,6 +2546,8 @@ pub fn run_ui() -> anyhow::Result<()> {
             ui2.set_active_tag(st.borrow().active_tag.clone().map(shared).unwrap_or_default());
             ui2.set_active_folder(SharedString::new());
             ui2.set_active_view(0);
+            // Web setTag sets the header explicitly (notes.html:392).
+            ui2.set_list_header(shared(format!("# {}", n.to_uppercase())));
             refresh_list(&st, &ui2);
         });
     }

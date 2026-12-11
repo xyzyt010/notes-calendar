@@ -55,6 +55,10 @@ export global Theme {
     out property <color> accent:        dark ? #AECBFA : #1A73E8;
     out property <color> on-accent:     dark ? #0B326E : #FFFFFF;
     out property <color> accent-soft:   dark ? #AECBFA29 : #1A73E81F; // ~16% / ~12%
+    // Chrome's DEFAULT text selection (the deployed CSS declares no
+    // ::selection): measured on the VM's Chrome over #131314 and #232425
+    // fields - white at ~35% alpha in both (105,105,106) and (112,112,112).
+    out property <color> selection-bg:  dark ? #FFFFFF59 : #1A73E81F;
 
     out property <color> danger:        dark ? #f2b8b5 : #D93025;   // web --danger
     out property <color> danger-soft:   dark ? #f2b8b520 : #b3261a12;

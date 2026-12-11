@@ -29,8 +29,12 @@ component SwitcherButton inherits Rectangle {
     in-out property <bool> selected: false;
     callback clicked();
 
-    // web .sw-btn (calendar.html:47): height:30px, padding:0 14px, r15
+    // web .sw-btn (calendar.html:47): height:30px, padding:0 14px, r15 - so
+    // each segment's base width is text-width + 28px (it then stretches
+    // evenly into the measured 248.4px track, as Chrome's wider font leaves
+    // less slack than Noto's).
     height: 30px;
+    width: lbl.preferred-width + 28px;
     horizontal-stretch: 1;
     border-radius: 15px;
     background: root.selected ? Theme.surface : transparent;
@@ -47,7 +51,7 @@ component SwitcherButton inherits Rectangle {
 
     VerticalLayout {
         alignment: center;
-        Text {
+        lbl := Text {
             text: root.label;
             font-size: 12px;
             // Web .sw-btn is 600 in BOTH states (calendar.html:47); only the
@@ -111,6 +115,8 @@ export component MainWindow inherits Window {
     in-out property <string> login-error: "";
     in-out property <string> login-username: "admin";
     in-out property <string> login-password: "";
+    in-out property <length> login-pass-caret-off: 0px;
+    callback login-pass-changed();
     in-out property <bool> dialog-editing: false;
     in-out property <string> dialog-title;
     /// The web's .modal-row DATE shows <input type="date> as "DD/MM/YYYY".
@@ -184,6 +190,17 @@ export component MainWindow inherits Window {
         triggered => { root.toast-visible = false; }
     }
 
+    // Web document keydown (calendar.html:844-848): (Ctrl|Meta)+N opens a new
+    // event, Escape closes the modal.  A FocusScope ancestor receives both
+    // (keys bubble from the focused field); at the login gate the username
+    // field's own init-focus runs after this scope's, as in the notes app.
+    focusScope := FocusScope {
+        init => { focusScope.focus(); }
+        key-pressed(event) => {
+            if root.signed-in && (event.modifiers.control || event.modifiers.meta) && event.text == "n" { root.new-event(); return accept; }
+            if event.text == "\u{1b}" && root.show-dialog { root.cancel-event(); return accept; }
+            reject
+        }
     app := Rectangle {
         // Web #app is `display:none` until the login succeeds (calendar.html:318
         // `if (r.ok) boot();`), so the gate is the app's first and only screen
@@ -260,7 +277,13 @@ export component MainWindow inherits Window {
                                 // 2.054 -> 2.072, today 1.894 -> 1.911), so the plain map is
                                 // already exact at this size.
                                 HorizontalLayout { alignment: center; WebIconCalendarDays { stroke-color: Theme.accent; preferred-width: 25px; preferred-height: 25px; } } }
+                            // Web @media (max-width:900px): .logo span { display:none }.
+                            // Gated with visible, not an if: an if-element in this
+                            // row broke the layout solver's width negotiation for
+                            // the whole right-hand cluster (labels drifted with
+                            // the date title's length, rounds 800-802).
                             Text {
+                                visible: root.width > 900px;
                                 text: "Calendar";
                                 font-size: 19px;
                                 font-weight: 600;
@@ -308,6 +331,8 @@ export component MainWindow inherits Window {
                         // padding:0 8px; min-width:170px }.  Text has no padding, so the
                         // 8px insets are a wrapping layout's; the box stays 170px wide
                         // and the title sits 8px inside it.
+                        // Web @media (max-width:900px): .date-title { display:none }
+                        // (visible-gated like the logo span, for the same reason)
                         HorizontalLayout {
                             min-width: 170px;
                             padding-left: 8px;
@@ -315,6 +340,7 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 dateTitle := Text {
+                                    visible: root.width > 900px;
                                     text: root.date-title;
                                     font-size: 18px;
                                     font-weight: 600;
@@ -329,8 +355,17 @@ export component MainWindow inherits Window {
                         // web .spacer { flex:1 }
                         Rectangle { horizontal-stretch: 1; }
 
-                        // web .switcher: Day / Week / Month / Year, 38px tall
+                        // web .switcher: Day / Week / Month / Year, 38px tall.
+                        // horizontal-stretch: 0 - content-width buttons must not
+                        // let the wrapper absorb leftover row space.
                         Rectangle {
+                            // The measured web track: 248.4 CSS px (DOM-probed).
+                            // The buttons are content-width (text + 28px padding,
+                            // like the web's .sw-btn) and stretch evenly into the
+                            // few px Chrome's wider font metrics leave over; a
+                            // shrink-to-fit track let the layout solver squeeze
+                            // the segments whenever the long day/week date title
+                            // grew, moving every label off the web's positions.
                             width: 248.4px;
                             height: 40px;
                             Rectangle {
@@ -406,7 +441,10 @@ export component MainWindow inherits Window {
                 vertical-stretch: 1;
 
                 // ---- Sidebar ----
-                if root.sidebar-open:
+                // Web @media (max-width:900px) hides .sidebar outright
+                // (calendar.html:175-178) - the hamburger's inline toggle
+                // cannot override the media query, so neither can this.
+                if root.sidebar-open && root.width > 900px:
                     sidebar := Rectangle {
                         width: 264px;
                         background: Theme.bg;
@@ -497,7 +535,8 @@ export component MainWindow inherits Window {
                                                     // suppress it, which is what the native did.
                                                     if dayCell.busy:
                                                         Rectangle {
-                                                            y: parent.height - 3.5px;
+                                                            // ::after bottom:2px on a 3px dot -> y = h-5.
+                                                            y: parent.height - 5px;
                                                             x: (parent.width - 3px) / 2;
                                                             width: 3px;
                                                             height: 3px;
@@ -528,6 +567,7 @@ export component MainWindow inherits Window {
                                 calRow := TouchArea {
                                     // web .cal-row { height:34px; padding:0 8px; gap:9px }
                                     height: 34px;
+                                    mouse-cursor: pointer;
                                     clicked => { root.calendar-toggled(cal.id); }
                                     Rectangle {
                                         border-radius: Theme.r-md;
@@ -564,16 +604,19 @@ export component MainWindow inherits Window {
 
                             // ===== Upcoming =====
                             // calendar.html:233 - .side-header with the inline
-                            // style="margin-top:6px" overriding the CSS's 2px. The visual
-                            // gap is 6 + 4 (column gap) = 10, so a single spacer in the
-                            // 4px-spaced column is H = 2.
+                            // style="margin-top:6px" overriding the CSS's 2px. The
+                            // margin is ABOVE the header: visual gap above it is
+                            // 6 + 4 (column gap) = 10, so a single spacer in the
+                            // 4px-spaced column is H = 2 placed BEFORE the header
+                            // (it used to sit below it, pushing the header 6px up
+                            // and the list 6px down against the web).
+                            Rectangle { height: 2px; }
                             HorizontalLayout {
                                 height: 28px;
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text { text: "UPCOMING"; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: Theme.text-faint; vertical-alignment: center; }
                             }
-                            Rectangle { height: 2px; }
                             // The web's up-items are children of #upcomingList
                             // (.upcoming { flex:1; overflow-y:auto }), which has NO
                             // gap - the 4px gap belongs to .sidebar and separates the
@@ -590,6 +633,7 @@ export component MainWindow inherits Window {
                                             // over a 12px/600 title and a 10px time, so the
                                             // row is 31 + 14 = 45px.  The native hard-set 42.
                                             height: 45px;
+                                            mouse-cursor: pointer;
                                             clicked => { root.event-clicked(ev.id); }
                                             Rectangle {
                                                 border-radius: Theme.r-md;
@@ -658,7 +702,7 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                if root.sidebar-open:
+                if root.sidebar-open && root.width > 900px:
                     Rectangle { width: 1px; background: Theme.border; }
 
                 // ============ SCOPE VIEWS ============
@@ -843,7 +887,10 @@ export component MainWindow inherits Window {
         LoginOverlay {
             username <=> root.login-username;
             password <=> root.login-password;
+            pass-caret-off: root.login-pass-caret-off;
             error: root.login-error;
             sign-in => { root.sign-in(); }
+            pass-changed => { root.login-pass-changed(); }
         }
+    }
 }

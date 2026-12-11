@@ -393,6 +393,9 @@ pub struct ListFilter<'a> {
     pub trashed: bool,
     pub favorites_only: bool,
     pub query: Option<&'a str>,
+    /// Web search semantics (notes.html:311): ONE case-insensitive substring
+    /// over title+' '+body, not FTS term-AND prefix matching.
+    pub plain_substring: bool,
     pub sort: NotesSort,
     pub limit: i64,
 }
@@ -406,6 +409,7 @@ impl Default for ListFilter<'_> {
             trashed: false,
             favorites_only: false,
             query: None,
+            plain_substring: false,
             sort: NotesSort::Updated,
             limit: 500,
         }
@@ -439,7 +443,11 @@ pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&Vault
     }
     if let Some(q) = f.query {
         if !decrypt_filter {
-            if let Some(fq) = fts_query(q) {
+            if f.plain_substring {
+                sql.push_str(" AND (title LIKE '%' || ? || '%' OR body LIKE '%' || ? || '%')");
+                p.push(Box::new(q.to_string()));
+                p.push(Box::new(q.to_string()));
+            } else if let Some(fq) = fts_query(q) {
                 sql.push_str(" AND rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)");
                 p.push(Box::new(fq));
             } else {
@@ -472,8 +480,13 @@ pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&Vault
                 if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) { continue; }
             }
             if let Some(q) = f.query {
-                let terms: Vec<String> = q.split_whitespace().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect();
-                if !terms.is_empty() && !terms.iter().all(|t| hay.contains(t)) { continue; }
+                if f.plain_substring {
+                    let needle = q.to_lowercase();
+                    if !format!("{} {}", note.title, note.body).to_lowercase().contains(&needle) { continue; }
+                } else {
+                    let terms: Vec<String> = q.split_whitespace().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect();
+                    if !terms.is_empty() && !terms.iter().all(|t| hay.contains(t)) { continue; }
+                }
             }
         }
         let image_count: i64 = conn.query_row(

@@ -128,6 +128,15 @@ export component MainWindow inherits Window {
     in-out property <string> active-tag: "";
     in-out property <string> search-text: "";
     in-out property <int> search-focus-token: 0;
+    in-out property <bool> search-has-focus: false;
+    // Bumped by Rust on new-note so the editor title takes focus (the web
+    // calls editorTitle.focus() at notes.html:603).
+    in-out property <int> title-focus-token: 0;
+    // The web sets #listHeader's text EXPLICITLY in setView/setFolder/setTag
+    // (notes.html:380,386,392) - including its quirks: toggling a folder off
+    // still reads FOLDER, and creating a note does not touch it.  Deriving it
+    // from state fixed those quirks away; Rust now sets it like the web does.
+    in-out property <string> list-header: "ALL NOTES";
     in-out property <bool> list-view: false;
     in-out property <int> layout-style: 0;   // 0 Keep · 1 Notion · 2 Obsidian · 3 Neomorph · 4 Graph · 5 Web (split) · 6 Web exact
     private property <bool> pure-web: root.layout-style == 6;
@@ -528,6 +537,20 @@ export component MainWindow inherits Window {
     focus-scope := FocusScope {
         init => { focus-scope.focus(); }
         key-pressed(event) => {
+            // Pure-web (notes.html:650-655): the ONLY shortcuts are
+            // (Ctrl|Meta)+N, (Ctrl|Meta)+K and Escape-in-search.  The find bar,
+            // layout cycle, doodle undo and back-to-list-on-Esc are native
+            // extras the deployed app does not have, so they are gated off
+            // here rather than deleted (the other layouts keep them).
+            if Theme.web-exact {
+                if (event.modifiers.control || event.modifiers.meta) && event.text == "n" { root.new-note(); return accept; }
+                if (event.modifiers.control || event.modifiers.meta) && event.text == "k" { root.search-focus-token = root.search-focus-token + 1; return accept; }
+                if event.text == "\u{1b}" {
+                    if root.search-has-focus { root.search-text = ""; root.search-changed(""); focus-scope.focus(); }
+                    return accept;
+                }
+                reject
+            }
             if event.modifiers.control && event.text == "n" { root.new-note(); return accept; }
             if event.modifiers.control && event.text == "k" { root.search-focus-token = root.search-focus-token + 1; return accept; }
             // Ctrl+L cycles the layout; in web-exact the drawer's Layout row is
@@ -681,6 +704,7 @@ export component MainWindow inherits Window {
                                     placeholder: "Search your notes";
                                     text <=> root.search-text;
                                     focus-token <=> root.search-focus-token;
+                                    changed input-focused => { root.search-has-focus = self.input-focused; }
                                     submitted => { root.search-changed(root.search-text); }
                                     cleared => { root.search-changed(""); }
                                 }
@@ -801,8 +825,15 @@ export component MainWindow inherits Window {
                                     if root.rail-expanded && !root.pure-web:
                                         Text { text: "Notes"; font-size: 13px; color: Theme.text-dim; horizontal-stretch: 1; height: 28px; vertical-alignment: center; wrap: no-wrap; overflow: elide; }
 
-                                    sideScroll := Flickable {
+                                    Rectangle {
                                         vertical-stretch: 1;
+                                    // Web .sidebar is overflow-y:auto with the global
+                                    // ::-webkit-scrollbar (10px, surface-3 thumb, r5 -
+                                    // notes.html:114-116); the wrapper Rectangle exists
+                                    // so the thumb can overlay the Flickable viewport.
+                                    sideScroll := Flickable {
+                                        width: 100%;
+                                        height: 100%;
                                         content-width: self.width;
                                         content-height: sideColumn.preferred-height;
 
@@ -823,7 +854,7 @@ export component MainWindow inherits Window {
             TextInput {
                 x: 12px; width: parent.width - 24px; height: 100%; single-line: true;
                 font-size: 13.5px; color: Theme.text; vertical-alignment: center; text <=> root.new-folder-name;
-                selection-background-color: Theme.accent-soft;
+                selection-background-color: Theme.selection-bg;
                 key-pressed(event) => {
                     if event.text == "\n" { root.create-folder(self.text); return accept; }
                     if event.text == "\u{1b}" { root.cancel-new-folder(); return accept; }
@@ -831,19 +862,25 @@ export component MainWindow inherits Window {
                 }
             }
         }
-    for folder[fi] in root.folders:
-        SidebarRow {
-            labels: true;
-            label: folder.name;
-            // Web folder rows carry no count and no delete affordance
-            // (notes.html:364-367); both are native-layout extras.
-            meta: Theme.web-exact ? "" : folder.meta;
-            selected: root.active-folder == folder.id;
-            show-delete: !Theme.web-exact;
-            clicked => { root.folder-selected(folder.id); }
-            delete => { root.delete-folder(folder.id); }
-            // notes.html:60-61 - .side-row svg is 17x17, and .active strokes it accent.
-            WebIconFolder { stroke-color: Theme.web-exact && root.active-folder == folder.id ? Theme.accent : Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+    // Native layouts list folders first (their own section); the web renders
+    // ONE list - views All..Trash, THEN folders (notes.html:358-367) - so in
+    // web-exact the same loop appears after Trash below instead.
+    if !Theme.web-exact:
+        VerticalLayout {
+            spacing: 2px;
+            for folder[fi] in root.folders:
+                SidebarRow {
+                    labels: true;
+                    label: folder.name;
+                    // Web folder rows carry no count and no delete affordance
+                    // (notes.html:364-367); both are native-layout extras.
+                    meta: folder.meta;
+                    selected: root.active-folder == folder.id;
+                    show-delete: true;
+                    clicked => { root.folder-selected(folder.id); }
+                    delete => { root.delete-folder(folder.id); }
+                    WebIconFolder { stroke-color: Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                }
         }
     
                                             spacing: Theme.web-exact ? 0px : 2px;
@@ -884,6 +921,24 @@ if !Theme.web-exact:
 }
                                             if !(root.rail-expanded):
                                                 RailRow { selected: root.active-view == 4; clicked => { root.view-selected(4); } IconTrash { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
+                                            // Web-exact: folders follow Trash in the same list
+                                            // (notes.html:364-367), with no count and no delete X.
+                                            if Theme.web-exact && root.rail-expanded:
+                                                VerticalLayout {
+                                                    spacing: 0px;
+                                                    for folder[fi] in root.folders:
+                                                        SidebarRow {
+                                                            labels: true;
+                                                            label: folder.name;
+                                                            meta: "";
+                                                            selected: root.active-folder == folder.id;
+                                                            show-delete: false;
+                                                            clicked => { root.folder-selected(folder.id); }
+                                                            delete => { root.delete-folder(folder.id); }
+                                                            // notes.html:60-61 - .side-row svg is 17x17, and .active strokes it accent.
+                                                            WebIconFolder { stroke-color: root.active-folder == folder.id ? Theme.accent : Theme.icon; preferred-width: 17px; preferred-height: 17px; }
+                                                        }
+                                                }
                                             // ---- extras below the web drawer items (expanded only) ----
                                             if root.rail-expanded:
                                                 extras := VerticalLayout {
@@ -973,6 +1028,21 @@ if !Theme.web-exact:
                                                 RailRow { clicked => { root.show-settings = true; } IconSettings { stroke-color: Theme.icon; preferred-width: 22px; preferred-height: 22px; } }
                                         }
                                     }
+                                    Rectangle {
+                                        x: parent.width - 10px;
+                                        width: 10px;
+                                        height: parent.height;
+                                        visible: Theme.web-exact && sideScroll.content-height > sideScroll.height;
+                                        Rectangle {
+                                            width: 10px;
+                                            height: min(parent.height, parent.height * sideScroll.height / sideScroll.content-height);
+                                            y: max(0px, min(parent.height - self.height,
+                                                -sideScroll.content-y / max(1px, sideScroll.content-height - sideScroll.height) * (parent.height - self.height)));
+                                            border-radius: 5px;
+                                            background: Theme.surface-3;
+                                        }
+                                    }
+                                    }
                                     if !Theme.web-exact: Divider {}
                                     if !Theme.web-exact: Rectangle { height: 8px; }
                                     if root.rail-expanded && !Theme.web-exact:
@@ -1016,6 +1086,8 @@ if !Theme.web-exact:
                                         Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
                                         Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
                                     }
+                                    // Web: clicking .empty-editor creates a note (notes.html:472).
+                                    TouchArea { width: 100%; height: 100%; clicked => { root.new-note(); } }
                                 }
                             if root.layout-style != 2 && root.layout-style != 4 && root.layout-style != 6 && root.compact && !root.has-note:
                                 boardPane := Rectangle {
@@ -1029,7 +1101,7 @@ if !Theme.web-exact:
                                         padding-top: 8px;
                                         // Web .list-header: 34px, 11px/700, letter-spacing 1px, text-faint.
                                         Text {
-                                            text: root.active-view == 0 ? (root.active-folder != "" ? "FOLDER" : (root.active-tag != "" ? "# " + root.active-tag.to-uppercase() : "ALL NOTES")) : root.active-view == 1 ? "PINNED" : root.active-view == 2 ? "FAVORITES" : root.active-view == 3 ? "ARCHIVE" : "TRASH";
+                                            text: root.list-header;
                                             height: 34px;
                                             font-size: 11px;
                                             font-weight: 700;
@@ -1137,6 +1209,7 @@ if !Theme.web-exact:
                                     find-selection-offset <=> root.find-selection-offset;
                                     find-selection-length <=> root.find-selection-length;
                                     find-selection-token <=> root.find-selection-token;
+                                    title-focus-token <=> root.title-focus-token;
                                     find-item <=> root.editor-find-item;
                                     in-trash: root.active-view == 4;
                                     in-archive: root.active-view == 3;
@@ -1189,7 +1262,7 @@ if !Theme.web-exact:
                                         padding-top: 8px;
                                         // Web .list-header: 34px, 11px/700, letter-spacing 1px, text-faint.
                                         Text {
-                                            text: root.active-view == 0 ? (root.active-folder != "" ? "FOLDER" : (root.active-tag != "" ? "# " + root.active-tag.to-uppercase() : "ALL NOTES")) : root.active-view == 1 ? "PINNED" : root.active-view == 2 ? "FAVORITES" : root.active-view == 3 ? "ARCHIVE" : "TRASH";
+                                            text: root.list-header;
                                             height: 34px;
                                             font-size: 11px;
                                             font-weight: 700;
@@ -1291,7 +1364,7 @@ if !Theme.web-exact:
                                                 // 6px extra so the header text starts at x 280 (web).
                                                 Rectangle { width: Theme.web-exact ? 6px : 0px; }
                                                 Text {
-                                                    text: root.active-view == 0 ? (root.active-folder != "" ? "FOLDER" : (root.active-tag != "" ? "# " + root.active-tag.to-uppercase() : "ALL NOTES")) : root.active-view == 1 ? "PINNED" : root.active-view == 2 ? "FAVORITES" : root.active-view == 3 ? "ARCHIVE" : "TRASH";
+                                                    text: root.list-header;
                                                     height: 34px;
                                                     font-size: 11px;
                                                     font-weight: 700;
@@ -1402,6 +1475,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                 find-selection-offset <=> root.find-selection-offset;
                                                                                 find-selection-length <=> root.find-selection-length;
                                                                                 find-selection-token <=> root.find-selection-token;
+                                    title-focus-token <=> root.title-focus-token;
                                                                                 find-item <=> root.editor-find-item;
                                                                                 in-trash: root.active-view == 4;
                                                                                 in-archive: root.active-view == 3;
@@ -1441,12 +1515,16 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                 back => { root.back-to-list(); }
                                                                             }
                                         if !root.has-note:
-                                            VerticalLayout {
-                                                alignment: center;
-                                                spacing: 10px; // web .empty-editor gap
-                                                HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 74.7px; preferred-height: 74.7px; stroke-width: 5.29px; } }
-                                                Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
-                                                Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
+                                            Rectangle {
+                                                // Web: clicking .empty-editor creates a note (notes.html:472).
+                                                TouchArea { width: 100%; height: 100%; clicked => { root.new-note(); } }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    spacing: 10px; // web .empty-editor gap
+                                                    HorizontalLayout { alignment: center; IconGhost { stroke-color: Theme.text-faint; preferred-width: 74.7px; preferred-height: 74.7px; stroke-width: 5.29px; } }
+                                                    Text { text: "Select a note to view"; font-size: 16px; font-weight: 600; color: Theme.text-dim; horizontal-alignment: center; }
+                                                    Text { text: "or create one with Ctrl+N"; font-size: 12.5px; color: Theme.text-faint; horizontal-alignment: center; }
+                                                }
                                             }
                                     }
                                 }
@@ -1548,6 +1626,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                             find-selection-offset <=> root.find-selection-offset;
                                             find-selection-length <=> root.find-selection-length;
                                             find-selection-token <=> root.find-selection-token;
+                                    title-focus-token <=> root.title-focus-token;
                                             in-trash: root.active-view == 4;
                                             in-archive: root.active-view == 3;
                                             folders: root.folders;
