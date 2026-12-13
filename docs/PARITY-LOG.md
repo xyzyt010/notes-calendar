@@ -2219,3 +2219,34 @@ unclaimed - the residual on the worst frames is rasterisation
 (verified: zero regional shift, AA-blend colour pairs), not geometry
 or colour defects.  VM build + suite-web check clean; no agent
 processes left running; live :8760 untouched.
+
+### Decision recorded: the antialiasing ceiling is accepted (user decision)
+
+Deep residual classification of the worst frames (cal-year, notes-editor,
+notes-colorpop, notes-swatch), run after v1.1.76:
+
+* **Flat fills are exact**: on pixels flat (uniform 7x7 neighbourhood) in
+  BOTH frames, 100.00% match within 3/255 per channel on all four frames;
+  zero flat-colour defects, zero flat-web-only discrepancies in the notes
+  frames.  Every background, card, chip, popover and sidebar fill colour
+  is pixel-identical where the web paints flat.
+* **Geometry is aligned**: per-region shift search (whole regions, month
+  boxes, element bands) returns (0,0) everywhere except +/-1 device px
+  cases fully explained by the web frame being 865 device px tall vs the
+  native 864 (bottom-anchored rows: statusbar border native row 832 crisp
+  vs web rows 832+833 fractional at 832.5; editor-foot border 789 vs 790)
+  and by fractional CSS positions along the year grid's first row and the
+  masonry card stack.
+* **Text ink placement** inside correctly-centred, correctly-sized boxes
+  differs by engine font metrics (Chrome vs Slint/rustybuzz ascent at
+  10.5px); box positions themselves align within 1 device px (title ink
+  centroid delta 0.24px).  No layout nudge can fix this without breaking
+  the proven alignments.
+
+Conclusion: the strict S12 residual (12/33 frames >= 98.00, median 97.52,
+min 95.24 on the dense-small-text year grid, MAEsim >= 98.71 on all
+frames) is antialiasing/rasterisation-bound and cannot be closed from
+the app side at the 1.25 device scale.  The user accepted this ceiling
+over fractional phase-tuning and remaining LOW-item work.  v1.1.76
+stands as the parity-max build; "98% identical" is claimed only in the
+MAEsim/flat-exactness senses measured above, never as strict S12.
