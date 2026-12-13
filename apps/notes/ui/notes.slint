@@ -308,6 +308,8 @@ export component MainWindow inherits Window {
     in-out property <string> image-preview-name: "";
     in-out property <string> image-preview-size: "";
     in-out property <string> settings-security-error: "";
+    in-out property <string> settings-app-lock-password: "";
+    in-out property <string> settings-app-lock-confirm: "";
     in-out property <int> settings-security-mode: 0;
     in-out property <int> settings-password-strength: 0;
     in-out property <string> settings-new-password: "";
@@ -610,8 +612,8 @@ export component MainWindow inherits Window {
                 if root.color-popover-open { root.color-popover-open = false; return accept; }
                 if root.editor-more-popover-open { root.editor-more-popover-open = false; return accept; }
                 if root.composer-color-popover-open { root.composer-color-popover-open = false; return accept; }
-                if root.has-note && !root.compact { root.back-to-list(); return accept; }
                 if root.show-settings { root.show-settings = false; return accept; }
+                if root.has-note && !root.compact { root.back-to-list(); return accept; }
                 if root.search-text != "" { root.search-changed(""); return accept; }
                 if root.compact && root.has-note { root.back-to-list(); return accept; }
                 return accept;
@@ -745,6 +747,8 @@ export component MainWindow inherits Window {
                                     changed input-focused => { root.search-has-focus = self.input-focused; }
                                     submitted => { root.search-changed(root.search-text); }
                                     cleared => { root.search-changed(""); }
+                                    new-note-requested => { root.new-note(); }
+                                    search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
                                 }
                             }
                             Rectangle { horizontal-stretch: 1; }
@@ -1770,7 +1774,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                 // selected inset -4px 2px var(--text); format 4-col gap 5px height 32px
                 // bg var(--icon-hover-bg) radius 3px font 11.5px; pop-items padding 9px 10px
                 // font 13.5px svg 18px radius 5px; positioned to More button (left, below/flip).
-                if root.editor-more-popover-open:
+                if root.editor-more-popover-open && !Theme.web-exact:
                     Rectangle {
                         width: 100%;
                         height: 100%;
@@ -2074,9 +2078,11 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         current-password <=> root.settings-current-password;
                         reset-acknowledged <=> root.settings-reset-acknowledged;
                         security-error <=> root.settings-security-error;
+                        app-lock-password <=> root.settings-app-lock-password;
+                        app-lock-confirm <=> root.settings-app-lock-confirm;
                         stats-text: root.settings-stats;
                         about-version: root.app-version;
-                        close => { root.show-settings = false; }
+                        close => { root.show-settings = false; root.settings-security-mode = 0; root.settings-security-error = ""; root.settings-app-lock-password = ""; root.settings-app-lock-confirm = ""; }
                         theme-selected(choice) => { if choice != Theme.dark { root.toggle-theme(); } }
                         layout-selected(choice) => { root.layout-selected(choice); }
                         density-selected(choice) => { root.settings-density-selected(choice); }

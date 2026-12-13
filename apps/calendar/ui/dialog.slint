@@ -63,6 +63,10 @@ component Field inherits Rectangle {
     in property <bool> enabled: true;
     /// 0 none, 1 calendar, 2 clock, 3 chevron.
     in property <int> glyph: 0;
+    /// External focus request (date-field refocus on rejected save).
+    in property <int> focus-token: 0;
+
+    changed focus-token => { if root.focus-token > 0 { ti.focus(); } }
 
     height: 36px;
     horizontal-stretch: 1;
@@ -75,6 +79,13 @@ component Field inherits Rectangle {
         width: parent.width - 24px - (root.glyph == 0 ? 0px : 22px);
         height: parent.height;
         read-only: root.read-only || !root.enabled;
+        // NOTE: ti.enabled must stay TRUE.  With enabled:false the input
+        // becomes hit-transparent and clicks fall through the card to the
+        // scrim, cancelling the dialog (probe r859/r861/r862 - the overlay
+        // TouchArea inside the Flickable does not contain them either).
+        // Disabled-ness is instead: read-only (above), no focus ring
+        // (gated below), overlay absorber (end of Field).  The only
+        // residual vs the web's disabled inputs is an invisible Tab stop.
         font-size: 13px;
         color: root.enabled ? Theme.text : Theme.placeholder;
         vertical-alignment: center;
@@ -89,7 +100,7 @@ component Field inherits Rectangle {
         height: 100%;
         border-radius: 12px;
         border-width: 1px;
-        border-color: ti.has-focus ? Theme.accent : transparent;
+        border-color: root.enabled && ti.has-focus ? Theme.accent : transparent;
     }
 
     Text {
@@ -135,6 +146,22 @@ component Field inherits Rectangle {
             preferred-width: 15px;
             preferred-height: 15px;
             stroke-color: #1c1e1e;
+        }
+
+    // Disabled (START/END under ALL DAY): an enabled:false TextInput is
+    // hit-transparent, so clicks would fall through the card to the scrim
+    // and cancel the dialog (probe r859).  Absorb them here instead - the
+    // input itself stays unfocusable via the enabled binding above, and
+    // the cursor is the web disabled default arrow.
+    if !root.enabled:
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            mouse-cursor: default;
+            // A bare TouchArea (no callback) does not consume the click in
+            // this Slint version - it fell through to the scrim and
+            // cancelled the dialog (probe r859/r861).  Accept explicitly.
+            pointer-event(event) => { EventResult.accept }
         }
 }
 
@@ -228,6 +255,7 @@ component Swatch inherits Rectangle {
 export component EventDialog inherits Rectangle {
     in property <bool> editing: false;
     in-out property <int> title-focus-token: 0;
+    in-out property <int> date-focus-token: 0;
     in-out property <string> title;
     /// "09/12/2026" - the web's input[type=date] renders DD/MM/YYYY.
     in-out property <string> date-label;
@@ -244,6 +272,7 @@ export component EventDialog inherits Rectangle {
     in-out property <string> notes;
     in-out property <[EventColor]> colors: [];
     in-out property <int> selected-calendar: 0;
+    in-out property <bool> calendar-pop-open: false;
     in property <[CalendarChip]> calendars: [];
     in-out property <[ReminderOption]> reminders: [];
     in-out property <int> recurrence-index: 0;
@@ -264,7 +293,7 @@ export component EventDialog inherits Rectangle {
 
     // Web openEditor() ends with evTitle.focus() (calendar.html:785), and a
     // rejected save refocuses it too (calendar.html:792).
-    init => { ti.focus(); }
+    init => { ti.focus(); root.calendar-pop-open = false; }
     changed title-focus-token => { ti.focus(); }
 
     // ---------- .modal: the scrim ----------
@@ -369,6 +398,7 @@ export component EventDialog inherits Rectangle {
                 Field {
                     text <=> root.date-label;
                     glyph: 1;
+                    focus-token: root.date-focus-token;
                 }
             }
 
@@ -439,7 +469,7 @@ export component EventDialog inherits Rectangle {
                 padding-bottom: 7px;
                 spacing: 10px;
                 RowLabel { label: "CALENDAR"; }
-                Rectangle {
+                calRow := Rectangle {
                     horizontal-stretch: 1;
                     height: 36px;
                     Field {
@@ -448,14 +478,14 @@ export component EventDialog inherits Rectangle {
                         text: root.selected-calendar >= 0 && root.selected-calendar < root.calendars.length ? root.calendars[root.selected-calendar].name : "";
                         glyph: 3;
                     }
-                    // No Slint dropdown: clicking cycles to the next calendar
-                    // (the web <select> lists them; this keeps the choice
-                    // reachable without inventing a popup the web lacks).
+                    // Clicking opens the calendar list (the web <select>
+                    // popup); the panel is a root-level sibling below so the
+                    // card clip cannot cut it.  No pointer cursor: the web
+                    // select has no cursor rule (UA default arrow).
                     TouchArea {
-                        mouse-cursor: pointer;
                         clicked => {
                             if root.calendars.length > 0 {
-                                root.calendar-picked(Math.mod(root.selected-calendar + 1, root.calendars.length));
+                                root.calendar-pop-open = !root.calendar-pop-open;
                             }
                         }
                     }
@@ -588,4 +618,68 @@ export component EventDialog inherits Rectangle {
             }
         }
     }
+    // Calendar picker list (web <select> popup, calendar.html:266): full-
+    // root dismissor (composer idiom) + panel anchored under the CALENDAR
+    // row.  Root-level so the card's clip:true cannot cut it off; rows pick
+    // through the existing calendar-picked chain.  Dangling (-1) shows no
+    // checked row, exactly like the web's blank select (no blank option).
+    if root.calendar-pop-open:
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            TouchArea { clicked => { root.calendar-pop-open = false; } }
+        }
+    if root.calendar-pop-open:
+        Rectangle {
+            x: calRow.absolute-position.x;
+            y: calRow.absolute-position.y + calRow.height + 4px;
+            width: calRow.width;
+            height: min(root.calendars.length * 36px + 8px, 188px);
+            border-radius: 12px;
+            background: Theme.surface-2;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000080;
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: root.calendars.length * 36px + 8px;
+                VerticalLayout {
+                    width: parent.width;
+                    padding: 4px;
+                    spacing: 0px;
+                    for cal[i] in root.calendars:
+                        Rectangle {
+                            height: 36px;
+                            border-radius: 8px;
+                            background: calTa.has-hover ? Theme.surface-3 : transparent;
+                            calTa := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.calendar-pop-open = false; root.calendar-picked(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                Text {
+                                    text: cal.name;
+                                    font-size: 13px;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    wrap: no-wrap;
+                                    overflow: elide;
+                                }
+                                if i == root.selected-calendar:
+                                    VerticalLayout {
+                                        alignment: center;
+                                        WebIconCheck { stroke-color: Theme.text; preferred-width: 14px; preferred-height: 14px; width: 14px; height: 14px; }
+                                    }
+                            }
+                        }
+                }
+            }
+        }
 }

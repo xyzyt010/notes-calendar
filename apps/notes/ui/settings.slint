@@ -469,6 +469,7 @@ callback app-lock-clear(string);
                                     }
                                     TextButton { label: "Turn off"; danger: true; clicked => { root.app-lock-clear(root.app-lock-password); root.app-lock-password = ""; } }
                                 }
+                                if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; }
                         }
                     }
 

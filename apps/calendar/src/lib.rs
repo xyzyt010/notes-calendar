@@ -61,67 +61,16 @@ fn data_dir() -> PathBuf {
 }
 
 fn parse_hex(s: &str) -> slint::Color {
-    // The web paints the raw stored string as a CSS colour: #abc/#abcd expand
-    // per-digit, #rrggbbaa carries alpha, and an invalid non-empty string
-    // paints NOTHING (transparent - the #101418 text then sits on the dark
-    // page).  Empty string is the callers' `e.color || '#aecbfa'` case.
+    // Empty string is the callers' `e.color || '#aecbfa'` case; every other
+    // string paints as CSS (ycore::model::parse_css_color: hex + the full
+    // named-colour table) or, when invalid, not at all (transparent - the
+    // #101418 text then sits on the dark page, as in the web).
     if s.is_empty() {
         return slint::Color::from_argb_u8(255, 0xae, 0xcb, 0xfa);
     }
-    let t = s.trim();
-    // CSS named colours paint in the web; map the basic keywords (the full
-    // CSS named-colour table is out of scope - invalid strings stay transparent).
-    match t.to_ascii_lowercase().as_str() {
-        "transparent" => return slint::Color::from_argb_u8(0, 0, 0, 0),
-        "black" => return slint::Color::from_argb_u8(255, 0, 0, 0),
-        "white" => return slint::Color::from_argb_u8(255, 255, 255, 255),
-        "red" => return slint::Color::from_argb_u8(255, 255, 0, 0),
-        "green" => return slint::Color::from_argb_u8(255, 0, 128, 0),
-        "lime" => return slint::Color::from_argb_u8(255, 0, 255, 0),
-        "blue" => return slint::Color::from_argb_u8(255, 0, 0, 255),
-        "yellow" => return slint::Color::from_argb_u8(255, 255, 255, 0),
-        "cyan" | "aqua" => return slint::Color::from_argb_u8(255, 0, 255, 255),
-        "magenta" | "fuchsia" => return slint::Color::from_argb_u8(255, 255, 0, 255),
-        "orange" => return slint::Color::from_argb_u8(255, 255, 165, 0),
-        "purple" => return slint::Color::from_argb_u8(255, 128, 0, 128),
-        "pink" => return slint::Color::from_argb_u8(255, 255, 192, 203),
-        "brown" => return slint::Color::from_argb_u8(255, 165, 42, 42),
-        "gray" | "grey" => return slint::Color::from_argb_u8(255, 128, 128, 128),
-        "silver" => return slint::Color::from_argb_u8(255, 192, 192, 192),
-        "maroon" => return slint::Color::from_argb_u8(255, 128, 0, 0),
-        "navy" => return slint::Color::from_argb_u8(255, 0, 0, 128),
-        "teal" => return slint::Color::from_argb_u8(255, 0, 128, 128),
-        "olive" => return slint::Color::from_argb_u8(255, 128, 128, 0),
-        _ => {}
-    }
-    // Strip ONE leading '#': "##abc" stays invalid -> transparent below.
-    let h = t.strip_prefix('#').unwrap_or(t);
-    if h.is_empty() {
-        // "#" or whitespace-only: truthy invalid CSS in the web -> transparent.
-        return slint::Color::from_argb_u8(0, 0, 0, 0);
-    }
-    let full: Option<String> = match h.len() {
-        3 | 4 => Some(h.chars().flat_map(|c| [c, c]).collect()),
-        6 | 8 => Some(h.to_string()),
-        _ => None,
-    };
-    let Some(full) = full else {
-        return slint::Color::from_argb_u8(0, 0, 0, 0);
-    };
-    let Ok(v) = u32::from_str_radix(&full, 16) else {
-        return slint::Color::from_argb_u8(0, 0, 0, 0);
-    };
-    if full.len() == 8 {
-        // #RRGGBBAA: alpha is the LOW byte - from_argb_u8 takes (a, r, g, b).
-        // (The first version passed RR as alpha and rotated the channels.)
-        slint::Color::from_argb_u8(
-            (v & 0xff) as u8,
-            ((v >> 24) & 0xff) as u8,
-            ((v >> 16) & 0xff) as u8,
-            ((v >> 8) & 0xff) as u8,
-        )
-    } else {
-        slint::Color::from_argb_u8(255, ((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8)
+    match ycore::model::parse_css_color(s) {
+        Some((r, g, b, a)) => slint::Color::from_argb_u8(a, r, g, b),
+        None => slint::Color::from_argb_u8(0, 0, 0, 0),
     }
 }
 
@@ -166,11 +115,6 @@ fn load_config(path: &PathBuf) -> serde_json::Value {
 fn save_config(state: &AppState) {
     let cfg = serde_json::json!({ "dark": state.dark, "seeded": state.seeded });
     let _ = std::fs::write(&state.config_path, serde_json::to_string_pretty(&cfg).unwrap_or_default());
-}
-
-fn toast(ui: &MainWindow, msg: &str) {
-    ui.set_toast_message(SharedString::from(msg));
-    ui.set_toast_visible(true);
 }
 
 fn week_start_of(d: NaiveDate) -> NaiveDate {
@@ -997,6 +941,9 @@ fn parse_modal_date(s: &str) -> Option<NaiveDate> {
     let d: u32 = it.next()?.trim().parse().ok()?;
     let m: u32 = it.next()?.trim().parse().ok()?;
     let y: i32 = it.next()?.trim().parse().ok()?;
+    if it.next().is_some() {
+        return None;
+    }
     NaiveDate::from_ymd_opt(y, m, d)
 }
 
@@ -1283,16 +1230,6 @@ pub fn run_ui() -> anyhow::Result<()> {
             }
         });
     }
-    {
-        let ui2 = ui.clone_strong();
-        let st = state.clone();
-        ui.on_toggle_theme(move || {
-            let now_dark = !ui2.get_dark();
-            ui2.set_dark(now_dark);
-            st.borrow_mut().dark = now_dark;
-            save_config(&st.borrow());
-        });
-    }
     // Web calendar.html:314-321: the login form does `if (r.ok) boot(); else
     // err.textContent = 'Invalid credentials'`, and `#logoutBtn` calls
     // `showLogin()`.  So the deployed calendar has exactly two transitions -
@@ -1509,6 +1446,7 @@ pub fn run_ui() -> anyhow::Result<()> {
     {
         let ui2 = ui.clone_strong();
         ui.on_cancel_event(move || {
+            ui2.set_dialog_calendar_pop_open(false);
             ui2.set_show_dialog(false);
         });
     }
@@ -1532,6 +1470,8 @@ pub fn run_ui() -> anyhow::Result<()> {
             // Web builds the Date before its try block (calendar.html:794-795):
             // an empty/garbage DATE throws and NOTHING is saved, modal stays.
             let Some(date) = parse_modal_date(&ui2.get_dialog_date().to_string()) else {
+                let tok = ui2.get_dialog_date_token() + 1;
+                ui2.set_dialog_date_token(tok);
                 return;
             };
             // Web defaults for empty time fields (calendar.html:794-795):
@@ -1629,10 +1569,10 @@ pub fn run_ui() -> anyhow::Result<()> {
                     }
                 }
             }
+            ui2.set_dialog_calendar_pop_open(false);
             ui2.set_show_dialog(false);
             load_all_state(&st);
             refresh_all(&st, &ui2);
-            toast(&ui2, "Event saved");
         });
     }
     {
@@ -1646,28 +1586,10 @@ pub fn run_ui() -> anyhow::Result<()> {
                 let _ = cal_store::delete_event(&s.db, id);
             }
             st.borrow_mut().editing_id = None;
-            ui2.set_show_delete(false);
+            ui2.set_dialog_calendar_pop_open(false);
             ui2.set_show_dialog(false);
             load_all_state(&st);
             refresh_all(&st, &ui2);
-            toast(&ui2, "Event deleted");
-        });
-    }
-    {
-        let ui2 = ui.clone_strong();
-        let st = state.clone();
-        ui.on_delete_confirmed(move || {
-            let id = st.borrow().editing_id;
-            if let Some(id) = id {
-                let s = st.borrow();
-                let _ = cal_store::delete_event(&s.db, id);
-            }
-            st.borrow_mut().editing_id = None;
-            ui2.set_show_delete(false);
-            ui2.set_show_dialog(false);
-            load_all_state(&st);
-            refresh_all(&st, &ui2);
-            toast(&ui2, "Event deleted");
         });
     }
     {
@@ -1710,8 +1632,10 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_reminder_tick(move || {
-            // Keep now-line fresh in timeline views
-            ui2.set_now_min(minutes_since_midnight(Utc::now()) as i32);
+            // Now-line updates at render only: the web recomputes it inside
+            // renderDayView/renderWeekView (calendar.html:565,662) and has no
+            // interval - refresh_all sets now_min.  The tick must not creep
+            // the line in an idle view (diff re-audit L4).
             for (id, occ, kind, title) in due_reminders(&st) {
                 let key = (id, occ.timestamp(), kind as usize);
                 if st.borrow_mut().fired_reminders.insert(key) {

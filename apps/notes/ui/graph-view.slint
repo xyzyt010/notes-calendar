@@ -138,6 +138,13 @@ export component GraphView inherits Rectangle {
             border-color: Theme.border-strong;
             drop-shadow-blur: 30px;
             drop-shadow-color: #00000070;
+            // Absorb clicks on panel padding instead of selecting/rotating
+            // the graph behind the panel.
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                pointer-event(event) => { EventResult.accept }
+            }
             VerticalLayout {
                 padding: 14px;
                 spacing: 8px;

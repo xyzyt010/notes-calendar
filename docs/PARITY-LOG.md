@@ -2250,3 +2250,96 @@ the app side at the 1.25 device scale.  The user accepted this ceiling
 over fractional phase-tuning and remaining LOW-item work.  v1.1.76
 stands as the parity-max build; "98% identical" is claimed only in the
 MAEsim/flat-exactness senses measured above, never as strict S12.
+
+### Round-3 audits + interaction fixes (v1.1.77)
+
+Three fresh subagent audits (notes flows, calendar data, exhaustive
+visual/animation sweep) on the v1.1.76 tree, plus probe-verified fixes.
+No HIGH pixel defects; still-frame metrics unchanged (below) - everything
+here is interaction/state correctness the screenshot loop cannot show.
+
+Calendar:
+* **Calendar picker is now a real list** (was blind click-cycle vs the
+  web's <select>): owner-flag popover in the composer idiom - dismissor
+  + panel anchored under the CALENDAR row as a root-level sibling (escapes
+  the card clip), checked row for the current selection, no row checked
+  for the dangling -1 state (faithful to the web's blank select), Esc
+  closes the list before the dialog.  Probe-verified (r858: list opens,
+  picking "Family" updates the field).  The field's pointer cursor was
+  also removed (web select has no cursor rule).
+* **Disabled START/END**: ring gated off; the final containment is the
+  read-only input itself (enabled must stay true - with enabled:false the
+  input goes hit-transparent and clicks fall through the card to the
+  scrim, cancelling the dialog; an overlay TouchArea inside the Flickable
+  did not contain them either, both measured in probes r859-r864).  An
+  invisible Tab stop remains (software renderer draws no caret).
+* **DATE refocus** on rejected save via a date-focus-token (title-token
+  pattern; the web's picker-constrained date cannot be invalid, so this
+  is the native free-text adaptation) - probe-verified r859/r860.
+  parse_modal_date now also rejects trailing extra segments.
+* **Now-line** no longer creeps minutely in an idle view (tick line
+  removed; refresh_all still sets it at render, like the web).
+* **<=900px layout-space bug (visual audit MED)**: the logo wordmark and
+  date-title used visible:false, which still reserves layout width - the
+  Today cluster sat ~94 device px right of the web at <=900px.  Widths /
+  min-width / paddings now collapse to 0 at <=900px (no if-element, per
+  the rounds-800 solver lesson).  Probe-verified r858.
+* Chip hover now brightens the text too (web filter on the whole chip:
+  #101418 -> #12171c); timeline scrollbar thumb hidden when content fits.
+* Dead code removed: delete-confirm path (never reachable - web deletes
+  immediately; one set_show_delete(true) lived only in orphaned chunk*.rs),
+  show-settings property, theme-toggle wiring (unreachable; calendar is
+  always dark like the web), invisible toast() calls (no Toast element
+  exists in web-exact).  Week-strip order was brute-force PROVEN
+  identical between the native event-major and web day-major loops (same
+  loaded order, monotone first-cover day) - left as-is, latent only.
+
+Notes:
+* **Settings app-lock errors now render** (mode 0 panel had no error
+  element - "Turn on sign-in" looked dead on bad input); the new password
+  is cleared after a successful set (it pre-filled "Current password");
+  closing Settings resets mode/error/app-lock fields.
+* **Buttons are keyboard-operable**: IconButton/TextButton/NoteCheckBox
+  gained an internal FocusScope - Tab stops, Enter/Space activation, and
+  an accent ring gated to keyboard focus (pointer-focused suppression,
+  matching Chrome :focus-visible; a plain has-focus ring regressed the
+  sidebar-toggled frame measurably, 1.434->1.455, before the gate).
+  Probe-verified: Tab rings the logout button, then the card pin;
+  Enter activates.  SearchBar forwards Ctrl+N/K (TextInput consumes
+  them before the ancestor scope) - probe-verified count 3->4.
+* **Tag repack** now also fires on sidebar toggle and layout switch, and
+  the budget uses the 560px modal card when the modal editor shows
+  (was subtracting a phantom 400px list pane).
+* **Carets**: fake carets added where frames exercise them (SearchBar,
+  both login cards updated) with 530ms blink timers; Slint 1.18 has no
+  cursor-position-x, so positioning stays origin/Rust-offset based.
+  Search icon/badge are now click-to-focus (web pointer-events:none).
+* Vault unlock autofocuses its password field; subtitle/error heights
+  auto-size instead of clipping at 18px; the eye toggle no longer
+  overlaps typed text.  Graph refreshes on window resize (links were
+  detaching from nodes); the selection panel absorbs padding clicks.
+  Editor-more popover can no longer leak into web-exact (gated + cleared
+  on layout switch); native Escape checks Settings before back-to-list.
+* **CSS colours**: ycore::model::parse_css_color now shared by both apps
+  (hex 3/4/6/8 + rgb()/rgba() + the full 148-entry CSS named table);
+  off-palette card colours paint their parsed value (probe-verified:
+  #FF8800 card renders orange; 'hotpink' now parses via the table).
+  Calendar's parse_hex delegates to it (8-digit alpha order preserved,
+  empty-string default kept).
+* Stale tag-X comment corrected (the web svg DOES have a viewBox).
+
+### Verification
+
+Probes: picker open/pick (r858), <=900 collapse (r858), disabled START
+containment + no ring (r863, pixel-checked), date refocus (r859),
+Tab/Enter button activation + SearchBar Ctrl+N (r863), off-palette
+cards (r857).  Then a first 3x round set (870-875) caught the mouse-
+focus ring regression (+0.021 mean on sidebar-toggled); after the
+modality gate, fresh 3x rounds 880-882 (notes: login3x/views/states2/
+editor/notes12) and 883-885 (calendar vfyC) - all rc=0, sampled frames
+byte-identical across each triple (calendar day/week differ only by the
+now-line minute).  parity98 on 880/883: S12 >= 98 on 12/33 frames,
+median 97.52, min 95.24, MAEsim >= 98 on 33/33 (min 98.71) - identical
+to v1.1.76, as expected for interaction-only fixes.  The accepted AA
+ceiling (above) is unchanged and still unclaimed as strict 98% S12.
+VM build + suite-web check clean; no agent processes left; :8760 untouched.

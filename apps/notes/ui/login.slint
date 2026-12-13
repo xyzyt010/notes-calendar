@@ -35,6 +35,14 @@ export component LoginOverlay inherits Rectangle {
     // accent colour from the first frame. The native mounted with nothing
     // focused, so the very first screen the user sees was missing that ring.
     init => { if root.autofocus { userInput.focus(); } }
+    // Chrome blink (~530ms): the software renderer draws no caret, so the
+    // fake carets below toggle.  Starts ON (matches a just-focused field).
+    private property <bool> caret-on: true;
+    caretBlink := Timer {
+        interval: 530ms;
+        running: true;
+        triggered => { root.caret-on = !root.caret-on; }
+    }
 
     width: 100%;
     height: 100%;
@@ -140,7 +148,7 @@ export component LoginOverlay inherits Rectangle {
                             width: 0.8px;
                             height: 21px;
                             background: Theme.text;
-                            visible: userInput.has-focus;
+                            visible: userInput.has-focus && root.caret-on;
                         }
                         userInput := TextInput {
                             x: 15px;
@@ -195,7 +203,7 @@ export component LoginOverlay inherits Rectangle {
                             width: 0.8px;
                             height: 21px;
                             background: Theme.text;
-                            visible: passInput.has-focus;
+                            visible: passInput.has-focus && root.caret-on;
                         }
                         passInput := TextInput {
                             width: parent.width - 30px;

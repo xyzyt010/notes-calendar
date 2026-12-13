@@ -49,6 +49,28 @@ fn color_index(color: &Option<String>) -> i32 {
     }
 }
 
+/// Parse a stored CSS colour the way the web paints it raw on cards
+/// (notes.html:413 `el.style.background = n.color`): #rgb/#rgba/#rrggbb/
+/// #rrggbbaa (alpha = low byte) plus the basic named keywords.  Returns
+/// None for invalid strings (the web drops the declaration -> card-bg).
+fn parse_css_color(s: &str) -> Option<slint::Color> {
+    ycore::model::parse_css_color(s).map(|(r, g, b, a)| slint::Color::from_argb_u8(a, r, g, b))
+}
+
+/// (custom?, colour) for a stored note colour: custom only when the colour
+/// is off-palette (index -1) AND parses as CSS.  Palette/default indices
+/// keep the Theme.note-color path in Slint untouched.
+fn card_custom_color(color: &Option<String>) -> (bool, slint::Color) {
+    if color_index(color) == -1 {
+        if let Some(c) = color.as_ref() {
+            if let Some(parsed) = parse_css_color(c) {
+                return (true, parsed);
+            }
+        }
+    }
+    (false, slint::Color::from_argb_u8(255, 0, 0, 0))
+}
+
 fn color_hex(idx: i32) -> Option<String> {
     if idx <= 0 {
         None
@@ -977,6 +999,8 @@ fn note_to_data(s: &NoteSummary, prefs: &Prefs, card_w: f32, images: Vec<NoteIma
         favorite: s.favorite,
         word_count: 0,
         color_index: color_index(&s.color),
+        color_custom: card_custom_color(&s.color).0,
+        color_value: card_custom_color(&s.color).1,
         image_count: s.image_count as i32,
         card_height: estimate_card_height_px_d(title, preview, prefs.clamp, card_w, &prefs.density, false) + checklist_extra,
         render_md: prefs.md_cards,
@@ -2227,7 +2251,10 @@ fn set_editor_tags_packed(ui: &MainWindow, tags: &[String]) {
     // 508px assumed the 560px modal card and packed chips off-edge in the
     // ~374px split pane at the preferred window size.
     let win_w = ui.window().size().width as f32 / ui.window().scale_factor().max(0.1);
-    let budget = if ui.get_compact() {
+    let budget = if ui.get_modal_showing() {
+        // Modal editor card is 560px wide: budget = card - side padding.
+        508.0
+    } else if ui.get_compact() {
         win_w - 62.0
     } else {
         let drawer = if ui.get_sidebar_open() { 264.0 } else { 0.0 };
@@ -2621,7 +2648,12 @@ pub fn run_ui() -> anyhow::Result<()> {
     }
     {
         let ui2 = ui.clone_strong();
+        let st_w = state.clone();
+        let st = st_w;
         ui.on_window_resized(move || {
+            if ui2.get_layout_style() == 4 {
+                refresh_graph(&st, &ui2);
+            }
             // Pure window resizes never change the 400px list pane, so
             // board-metrics does not fire - but the editor pane width (and
             // with it the tag-wrap budget) does.  Repack only.
@@ -3296,6 +3328,14 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         ui.on_toggle_sidebar(move || {
             ui2.set_sidebar_open(!ui2.get_sidebar_open());
+            // The editor pane width just changed by the drawer (264px);
+            // board-metrics never fires (list pane is fixed 400px), so
+            // repack tags here or they keep the wrong budget (audit M-2).
+            let cur_tags: Vec<String> = ui2.get_editor_tags().iter().map(|s| s.to_string()).collect();
+            if !cur_tags.is_empty() || ui2.get_has_note() {
+                // deferred one frame: sidebar_open binding must settle
+                set_editor_tags_packed(&ui2, &cur_tags);
+            }
         });
     }
 
@@ -3370,6 +3410,7 @@ pub fn run_ui() -> anyhow::Result<()> {
                 ui2.set_editor_find_open(false);
                 ui2.set_editor_checklist_mode(false);
                 ui2.set_editor_mode(0);
+                ui2.set_editor_more_popover_open(false);
             } else {
                 // Switching OUT restores the stored native UI prefs now, not
                 // only at restart (they were overridden while in webexact).
@@ -3384,6 +3425,14 @@ pub fn run_ui() -> anyhow::Result<()> {
             }
             ui2.set_layout_style(idx);
             ui2.set_neo(idx == 3);
+            // Layout switches resize the editor pane (modal/split/compact):
+            // repack tags for the new budget.
+            {
+                let cur_tags: Vec<String> = ui2.get_editor_tags().iter().map(|s| s.to_string()).collect();
+                if !cur_tags.is_empty() || ui2.get_has_note() {
+                    set_editor_tags_packed(&ui2, &cur_tags);
+                }
+            }
             if idx == 6 {
                 if let Some(cur) = st.borrow().current_id {
                     if let Some(note) = get_from_state(&st.borrow(), cur) {
@@ -3504,6 +3553,8 @@ pub fn run_ui() -> anyhow::Result<()> {
                 st.borrow_mut().prefs.app_lock_verifier = verifier;
                 save_config(&st.borrow());
                 ui2.set_app_lock_enabled(true);
+                ui2.set_settings_app_lock_password(SharedString::new());
+                ui2.set_settings_app_lock_confirm(SharedString::new());
                 ui2.set_settings_security_error(SharedString::new());
                 toast(&ui2, "App lock on - sign-in required at startup");
             });

@@ -12,7 +12,7 @@ import {
     WebIconChevronLeft, WebIconChevronRight,
 } from "../../shared-ui/web-icons.slint";
 import {
-    IconButton, TextButton, SidebarRow, Divider, ConfirmDialog,
+    IconButton, TextButton, SidebarRow, Divider,
 } from "../../shared-ui/components.slint";
 import { TimelineView, MonthView, YearView } from "views.slint";
 import {
@@ -125,6 +125,8 @@ export component MainWindow inherits Window {
     callback login-pass-changed();
     in-out property <bool> dialog-editing: false;
     in-out property <int> dialog-title-token: 0;
+    in-out property <int> dialog-date-token: 0;
+    in-out property <bool> dialog-calendar-pop-open: false;
     in-out property <bool> login-first-mount: true;
     callback window-resized();
     in-out property <string> dialog-title;
@@ -143,8 +145,6 @@ export component MainWindow inherits Window {
     in-out property <int> dialog-calendar: 0;
 
     // Chrome
-    in-out property <bool> show-settings: false;
-    in-out property <bool> show-delete: false;
     in-out property <string> toast-message: "";
     in-out property <bool> toast-visible: false;
     in-out property <string> reminder-text: "";
@@ -171,12 +171,10 @@ export component MainWindow inherits Window {
     callback save-event();
     callback cancel-event();
     callback delete-event();
-    callback delete-confirmed();
     callback reminder-toggled(int);
     callback color-picked(int);
     callback calendar-picked(int);
     callback recurrence-picked(int);
-    callback toggle-theme();
     // Web #login / #logoutBtn: the deployed calendar gates the WHOLE app behind
     // a login card and returns to it on sign-out (calendar.html:314-321).  The
     // native had no gate at all, so its very first screen was one the web never
@@ -223,6 +221,7 @@ export component MainWindow inherits Window {
             // would open invisibly and steal focus - gated here instead
             // (documented divergence, diff-review M4).
             if root.signed-in && (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-event(); return accept; }
+            if event.text == "\u{1b}" && root.dialog-calendar-pop-open { root.dialog-calendar-pop-open = false; return accept; }
             if event.text == "\u{1b}" && root.show-dialog { root.cancel-event(); return accept; }
             reject
         }
@@ -309,6 +308,7 @@ export component MainWindow inherits Window {
                             // the date title's length, rounds 800-802).
                             Text {
                                 visible: root.width > 900px;
+                                width: root.width > 900px ? self.preferred-width : 0px;
                                 text: "Calendar";
                                 font-size: 19px;
                                 font-weight: 600;
@@ -359,13 +359,14 @@ export component MainWindow inherits Window {
                         // Web @media (max-width:900px): .date-title { display:none }
                         // (visible-gated like the logo span, for the same reason)
                         HorizontalLayout {
-                            min-width: 170px;
-                            padding-left: 8px;
-                            padding-right: 8px;
+                            min-width: root.width > 900px ? 170px : 0px;
+                            padding-left: root.width > 900px ? 8px : 0px;
+                            padding-right: root.width > 900px ? 8px : 0px;
                             VerticalLayout {
                                 alignment: center;
                                 dateTitle := Text {
                                     visible: root.width > 900px;
+                                    width: root.width > 900px ? self.preferred-width : 0px;
                                     text: root.date-title;
                                     font-size: 18px;
                                     font-weight: 600;
@@ -928,6 +929,8 @@ Divider {}
             EventDialog {
                 editing: root.dialog-editing;
                 title-focus-token <=> root.dialog-title-token;
+                date-focus-token <=> root.dialog-date-token;
+                calendar-pop-open <=> root.dialog-calendar-pop-open;
                 title <=> root.dialog-title;
                     date-label <=> root.dialog-date;
                 start-time <=> root.dialog-start;
@@ -948,17 +951,6 @@ Divider {}
                 color-picked(i) => { root.color-picked(i); }
                 calendar-picked(i) => { root.calendar-picked(i); }
                 recurrence-picked(i) => { root.recurrence-picked(i); }
-            }
-
-        // ============ DELETE CONFIRM ============
-        if root.show-delete:
-            ConfirmDialog {
-                title: "Delete event?";
-                message: "This event will be permanently deleted. This action cannot be undone.";
-                confirm-label: "Delete";
-                danger: true;
-                confirmed => { root.delete-confirmed(); }
-                cancelled => { root.show-delete = false; }
             }
 
         // NO TOAST HERE - see the note in apps/notes/ui/notes.slint: neither

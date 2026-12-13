@@ -129,7 +129,7 @@ export component TimelineView inherits Rectangle {
                                 Rectangle {
                                     border-radius: 4px;
                                     background: chipTouch.has-hover ? chipItem.hover-color : chipItem.color;
-                                    chipText := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                                    chipText := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: chipTouch.has-hover ? #12171c : #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
                                 }
                             }
                     }
@@ -175,7 +175,7 @@ export component TimelineView inherits Rectangle {
                                             Rectangle {
                                                 border-radius: 4px;
                                                 background: chipTouchD.has-hover ? chipItem.hover-color : chipItem.color;
-                                                chipTextD := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                                                chipTextD := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: chipTouchD.has-hover ? #12171c : #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
                                             }
                                         }
                                 }
@@ -365,6 +365,7 @@ export component TimelineView inherits Rectangle {
     // way Chrome sizes it: thumb = viewport^2 / content.
     Rectangle {
         x: root.width - 10px;
+        visible: scroll.content-height > scroll.height;
         // content-y goes NEGATIVE when scrolled: negate + clamp like every
         // other thumb (editor/sidebar/dialog) or it slides up off-track.
         y: max(0px, min(scroll.height - self.height,
@@ -501,7 +502,7 @@ export component MonthView inherits Rectangle {
                                     HorizontalLayout {
                                         x: 6px; y: 0; width: 100%; height: 100%;
                                         spacing: 4px;
-                                        Text { text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; width: parent.width - 12px; }
+                                        Text { text: chipItem.title; font-size: 10px; font-weight: 600; color: chipTouch.has-hover ? #12171c : #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; width: parent.width - 12px; }
                                     }
                                 }
                             }

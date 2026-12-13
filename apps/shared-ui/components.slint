@@ -42,6 +42,11 @@ export struct NoteData {
     favorite: bool,
     word-count: int,
     color-index: int,
+    // Off-palette stored colour (index -1): the web paints the raw CSS
+    // string on the card (notes.html:413), so Rust pre-parses it here.
+    // color-custom=false means "no usable custom colour" -> card-bg.
+    color-custom: bool,
+    color-value: color,
     image-count: int,
     card-height: length,
     render-md: bool,
@@ -243,10 +248,28 @@ export component IconButton inherits Rectangle {
             ? Theme.icon-hover-bg
             : (ta.has-hover ? (root.danger ? Theme.danger-soft : Theme.icon-hover-bg) : transparent));
     animate background { duration: root.instant ? 0ms : 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+    border-width: fs.has-focus && !root.pointer-focused ? 1px : 0px;
+    border-color: Theme.accent;
+
+    // Chrome's :focus-visible: a mouse click focuses the button without an
+    // outline; Tab focus shows it.  Slint has no modality signal, so the
+    // click handler marks pointer focus (cleared on focus loss / Tab use).
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.clicked(); return accept; }
+            reject
+        }
+    }
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.pointer-focused = true; fs.focus(); root.clicked(); }
     }
 
     VerticalLayout {
@@ -271,12 +294,25 @@ export component NoteCheckBox inherits Rectangle {
     border-radius: 2px;
     background: root.checked ? Theme.text-dim : transparent;
     border-width: root.checked ? 0px : 2px;
-    border-color: Theme.text-dim;
+    border-color: fs.has-focus && !root.pointer-focused ? Theme.accent : Theme.text-dim;
     animate background { duration: 120ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.toggled(); return accept; }
+            reject
+        }
+    }
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.toggled(); }
+        clicked => { root.pointer-focused = true; fs.focus(); root.toggled(); }
     }
 
     if root.checked:
@@ -457,9 +493,21 @@ export component SearchBar inherits Rectangle {
     in property <bool> compact: false;
     callback submitted();
     callback cleared();
+    // Forwarded from the input (Slint TextInput consumes these keys, so
+    // the ancestor scope never sees them - same intercepts as the editor
+    // fields).  Unwired instances simply drop them.
+    callback new-note-requested();
+    callback search-focus-requested();
 
     public function input-focus() {
         input.focus();
+    }
+
+    private property <bool> caret-on: true;
+    caretBlink := Timer {
+        interval: 530ms;
+        running: true;
+        triggered => { root.caret-on = !root.caret-on; }
     }
 
     // Web Ctrl+K: `$('#searchInput').focus(); $('#searchInput').select();`
@@ -485,6 +533,9 @@ export component SearchBar inherits Rectangle {
 
         Rectangle {
             width: 20px;
+            // Web: the svg is pointer-events:none over the full-pill input,
+            // so clicking the magnifier focuses+places the caret (audit L-1).
+            TouchArea { clicked => { input.focus(); } }
             VerticalLayout {
                 alignment: center;
                 HorizontalLayout {
@@ -505,6 +556,8 @@ export component SearchBar inherits Rectangle {
             single-line: true;
             edited => { root.submitted(); }
             key-pressed(event) => {
+                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
                 if event.text == "\n" {
                     root.submitted();
                     return accept;
@@ -513,6 +566,18 @@ export component SearchBar inherits Rectangle {
             }
         }
 
+    }
+
+    // Slint 1.18 TextInput exposes cursor-position-byte-offset but no
+    // cursor x, so position tracking is unavailable; show the caret at
+    // the origin only (the focused-empty state the captures exercise).
+    Rectangle {
+        x: 44px;
+        y: 11.5px;
+        width: 0.8px;
+        height: 19px;
+        background: Theme.text;
+        visible: input.has-focus && root.caret-on && root.text == "";
     }
 
     // Web .search .kbd is absolutely positioned (left:504px / right:14px,
@@ -535,6 +600,9 @@ export component SearchBar inherits Rectangle {
             border-radius: 6px;
             border-width: 1px;
             border-color: Theme.border-strong;
+            // Same pointer-events:none story as the icon: clicking the
+            // badge focuses the input (audit L-1).
+            TouchArea { clicked => { input.focus(); } }
             Text {
                 width: 100%;
                 height: 100%;
@@ -833,7 +901,7 @@ export component NoteCard inherits Rectangle {
     border-radius: root.compact ? 8px : Theme.neo ? 14px : Theme.r-lg;
     // Web .card: background is always var(--surface) (#1b1c1d); a note colour
     // only swaps the inline background and keeps the 1px --border.
-    background: Theme.neo ? Theme.neo-card : (root.compact && ta.has-hover && root.note.color-index == 0 ? Theme.surface-2 : (root.note.color-index == 0 ? Theme.card-bg : Theme.note-color(root.note.color-index)));
+    background: Theme.neo ? Theme.neo-card : (root.compact && ta.has-hover && root.note.color-index == 0 ? Theme.surface-2 : (root.note.color-index == 0 ? Theme.card-bg : (root.note.color-index == -1 ? (root.note.color-custom ? root.note.color-value : Theme.card-bg) : Theme.note-color(root.note.color-index))));
     border-width: (Theme.neo || root.compact) ? 0px : 1px; // web .card always carries a 1px border
     border-color: root.drag-active ? Theme.accent : (root.selected ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border));
     // notes.html:70 declares `transition:border-color .13s` on .card and NO
@@ -1349,11 +1417,24 @@ export component TextButton inherits Rectangle {
             : (root.emphasis
                 ? (ta.has-hover ? (Theme.dark ? #2A2B2D : #F1F3F4) : (Theme.dark ? #1F1F1F : #FFFFFF))
                 : (ta.has-hover ? Theme.surface-3 : Theme.surface-2));
-    border-width: root.emphasis ? 1px : 0px;
-    border-color: Theme.border;
+    border-width: fs.has-focus && !root.pointer-focused ? 1px : (root.emphasis ? 1px : 0px);
+    border-color: fs.has-focus && !root.pointer-focused ? Theme.accent : Theme.border;
     animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.clicked(); return accept; }
+            reject
+        }
+    }
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focused = true; fs.focus(); root.clicked(); } }
 
     VerticalLayout {
         alignment: center;
