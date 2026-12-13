@@ -113,6 +113,8 @@ export component EditorPane inherits Rectangle {
     callback search-focus-requested();
     callback tag-focus-lost();
     in property <int> tag-added-token: 0;
+    callback blur-requested();
+    in property <int> editor-blur-token: 0;
     callback find-next();
     callback find-previous();
     callback close-find();
@@ -173,6 +175,17 @@ export component EditorPane inherits Rectangle {
         if root.tag-added-token > 0 && root.tag-added-token != root.seen-tag-token {
             root.seen-tag-token = root.tag-added-token;
             root.tag-focus-lost();
+        }
+    }
+    private property <int> seen-blur-token: -1;
+    // Card-click selection (webexact): the web focuses nothing on
+    // selectNote - blur the retained editor fields to the scope so typing
+    // after a card click cannot land in the new note's title (split pane
+    // instance persists across selections).
+    changed editor-blur-token => {
+        if root.editor-blur-token > 0 && root.editor-blur-token != root.seen-blur-token {
+            root.seen-blur-token = root.editor-blur-token;
+            root.blur-requested();
         }
     }
 

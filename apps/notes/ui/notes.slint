@@ -240,6 +240,8 @@ export component MainWindow inherits Window {
     in-out property <bool> app-locked: false;
     in-out property <bool> login-first-mount: true;
     in-out property <int> tag-added-token: 0;
+    in-out property <int> editor-blur-token: 0;
+    callback window-resized();
     in-out property <string> app-login-user: "admin";
     in-out property <string> app-login-pass: "";
     // The login card's password caret is placed by measuring this mask's width;
@@ -447,6 +449,8 @@ export component MainWindow inherits Window {
     callback settings-clamp-selected(int);
 
     changed width => {
+        // Tag-wrap budget follows the live editor pane width (flex-wrap).
+        root.window-resized();
         root.compact = self.width <= (root.pure-web ? 900px : 720px);
         if root.density-setting == 0 {
             root.grid-cols = self.width <= 720px ? (root.mobile-two ? 2 : 1) : self.width < 1250px ? 3 : self.width < 1650px ? 4 : 5;
@@ -1275,6 +1279,8 @@ if !Theme.web-exact:
                                     color-pop-open <=> root.color-popover-open;
                                     tag-added-token <=> root.tag-added-token;
                                     tag-focus-lost => { focus-scope.focus(); }
+                                    editor-blur-token <=> root.editor-blur-token;
+                                    blur-requested => { focus-scope.focus(); }
                                     image-requested => { root.attach-images(); }
                                     draw-requested => { root.draw-editor(); }
                                     image-preview(id) => { root.image-preview(id); }
@@ -1552,6 +1558,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                     color-pop-open <=> root.color-popover-open;
                                     tag-added-token <=> root.tag-added-token;
                                     tag-focus-lost => { focus-scope.focus(); }
+                                    editor-blur-token <=> root.editor-blur-token;
+                                    blur-requested => { focus-scope.focus(); }
                                                                                 image-requested => { root.attach-images(); }
                                                                                 draw-requested => { root.draw-editor(); }
                                                                                 image-preview(id) => { root.image-preview(id); }
@@ -1711,6 +1719,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                     color-pop-open <=> root.color-popover-open;
                                     tag-added-token <=> root.tag-added-token;
                                     tag-focus-lost => { focus-scope.focus(); }
+                                    editor-blur-token <=> root.editor-blur-token;
+                                    blur-requested => { focus-scope.focus(); }
                                             image-requested => { root.attach-images(); }
                                             draw-requested => { root.draw-editor(); }
                                             image-preview(id) => { root.image-preview(id); }

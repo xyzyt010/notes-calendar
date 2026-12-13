@@ -2152,3 +2152,70 @@ POST the harness requires; the live service was never touched otherwise).
   lock-flush guard (851/852 above).  Local: ycore 15/15, notes
   colour-index test pass; VM build notes+calendar and cargo check
   -p suite-web both clean.
+
+## v1.1.76 - residual analysis: the sidebar mini-month regression, droplet + card-click probes
+
+Targeted residual analysis on the worst frames from v1.1.75 (cal year,
+editor, colourpop/swatch): per-region shift search (dx,dy in -6..6),
+6x4 cell MAE/bad-pixel maps, and unexplained-pixel colour-pair clusters.
+Verdict for editor/colourpop/swatch: no regional shift anywhere (best
+0,0 in every region), colour pairs are crisp-vs-fractional edge blends
+(card border accent, swatch ring) - antialiasing only, visually identical
+in crops.  One real defect was hiding in the calendar sidebar cell
+(MAE 13.16, the worst cell in three frames):
+
+### Calendar sidebar mini-month regression (HIGH, introduced by the v1.1.75 Flickable wrap)
+
+The sidebar Flickable's sideCol carried `height: max(preferred,
+parent.height)` to pin the side-note.  With ANY explicit max() height
+(parent.height r848, sidebar.height r849b - identical breakage), the
+layout solver shrank the 225px mini card to ~143px and pushed its
+header, weekday letters and first week row off the top of the card:
+the native mini-month showed no "December 2026" title, no M T W T F S S,
+no chevrons, and started at Dec 7.  Everything below in the sidebar
+shifted up ~95px with it.  Dropping the height (dialog Flickable
+pattern) fixed the mini card but lost the side-note pin (r849).
+Fix: side-note became a sibling block BELOW the Flickable (pinned by
+structure, replicating sideCol padding 12px + its own 10px), sideCol
+has no explicit height, and the scrollbar track now spans the Flickable
+only.  Both behaviours verified in frame r849c.  Accepted
+micro-divergence: when sidebar content outgrows the viewport the web
+scrolls the side-note away with the column; the native keeps it pinned.
+Calendar cmp means after the fix (r863, was r848): month 2.592->1.958,
+day 1.886->1.252, week 2.098->1.469, year 4.048->3.414, modal
+2.073->1.736, today 2.428->1.793; sidebar-toggled unchanged 1.434 (no
+sidebar in that frame - consistent).
+
+### Notes interactive probes (both PASS, pixel/DB-verified)
+
+* Native-layout colour droplet (diff-review M3, previously an unverified
+  right-edge rect estimate): probe r855 in keep layout clicked the
+  droplet open (popover-region diff vs closed 13.007), clicked it again
+  (diff 0.348 - closed, back to baseline), a third time (13.007 -
+  reopened).  The rect estimate is correct; no double-toggle.
+* Card-click focus retention (split pane): web selectNote focuses
+  nothing (notes.html:423-470), but the single split EditorPane kept
+  title focus across selections, so typing after a card click landed in
+  the new note's title.  on_note_activated now bumps an editor-blur
+  token in webexact; the pane blurs to the focus scope (seen-guarded,
+  same pattern as the tag token).  Probe r856: Ctrl+N + "BLURPROBE"
+  saved to the new note; click Meeting card + type "ZZZBLUR" -> absent
+  from editor OCR and from the DB (Meeting notes title intact).
+* Window-resize tag repack: pure resizes never fired board-metrics
+  (list pane is a fixed 400px in split) while the editor pane width -
+  and the tag-wrap budget - changed.  window-resized callback (merged
+  into the existing changed-width handler) repacks editor tags.
+
+### Verification (3x fresh rounds each)
+
+Notes 860/861/862 and calendar 863/864/865, all rc=0, no duplicate
+frames; sampled frames byte-identical across each triple (calendar
+day/week differ only by the now-line minute).  Notes metrics unchanged
+from v1.1.75 (interactive-only fixes).  parity98 on 860/863: S12 >= 98
+on 12/33 frames (was 11/33; cal day now passes at 98.23), median 97.52,
+min 95.24 (cal year, was 94.94), MAEsim >= 98 on 33/33 frames (min
+98.71, was 98.48).  Strict 98% S12 parity remains disproven and
+unclaimed - the residual on the worst frames is rasterisation
+(verified: zero regional shift, AA-blend colour pairs), not geometry
+or colour defects.  VM build + suite-web check clean; no agent
+processes left running; live :8760 untouched.

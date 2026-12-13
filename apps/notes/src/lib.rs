@@ -2619,6 +2619,18 @@ pub fn run_ui() -> anyhow::Result<()> {
             }
         });
     }
+    {
+        let ui2 = ui.clone_strong();
+        ui.on_window_resized(move || {
+            // Pure window resizes never change the 400px list pane, so
+            // board-metrics does not fire - but the editor pane width (and
+            // with it the tag-wrap budget) does.  Repack only.
+            let cur_tags: Vec<String> = ui2.get_editor_tags().iter().map(|s| s.to_string()).collect();
+            if !cur_tags.is_empty() || ui2.get_has_note() {
+                set_editor_tags_packed(&ui2, &cur_tags);
+            }
+        });
+    }
 
     {
         let ui2 = ui.clone_strong();
@@ -2722,6 +2734,17 @@ pub fn run_ui() -> anyhow::Result<()> {
             }
             if let Ok(fid) = Uuid::parse_str(&id) {
                 select_note(&st, &ui2, fid);
+                // Web card click (notes.html:423-426 -> selectNote): nothing
+                // is focused - the click lands on a div, focus drops to
+                // body.  The split EditorPane instance persists across
+                // selections, so without this blur the retained title input
+                // keeps focus and typing after a card click lands in the
+                // newly selected note's title.  Blur to the scope instead
+                // (webexact only; native layouts keep their conventions).
+                if st.borrow().prefs.layout == "webexact" {
+                    let tok = ui2.get_editor_blur_token() + 1;
+                    ui2.set_editor_blur_token(tok);
+                }
             }
         });
     }
