@@ -69,12 +69,16 @@ component SwitcherButton inherits Rectangle {
 export component MainWindow inherits Window {
     title: "Calendar";
     icon: @image-url("../../../assets/calendar-icon.png");
-    default-font-family: "Noto Sans";
+    default-font-family: root.ui-font-family;
     background: Theme.bg;
     preferred-width: 880px;
     preferred-height: 600px;
 
     in-out property <length> debug-width: root.width;
+    // OS-driven like the notes app: the web's 'Inter',system-ui resolves to
+    // Noto Sans on Linux Chrome and Segoe UI on Windows Chrome.  Hard-coding
+    // Noto Sans shifted every width-sensitive measurement on Windows.
+    in-out property <string> ui-font-family: "Noto Sans";
     // This app exists to reproduce the deployed web app, so its shared-component
     // metrics ARE the web's: .iconbtn is a 50% circle, its hover is
     // var(--surface-2), and every glyph is var(--text-dim) #9aa0a6.  Those are
@@ -92,6 +96,7 @@ export component MainWindow inherits Window {
     in-out property <[TimelineColumn]> day-columns: [];
     in-out property <[TimelineColumn]> week-columns: [];
     in-out property <[MonthChip]> all-day: [];
+    in-out property <length> allday-strip-height: 36px;
     in-out property <int> now-min: 0;
 
     // Month
@@ -112,12 +117,16 @@ export component MainWindow inherits Window {
     in-out property <bool> show-dialog: false;
     /// The web's #login gate: visible until sign-in, and again after sign-out.
     in-out property <bool> signed-in: false;
+    changed width => { root.window-resized(); }
     in-out property <string> login-error: "";
     in-out property <string> login-username: "admin";
     in-out property <string> login-password: "";
     in-out property <length> login-pass-caret-off: 0px;
     callback login-pass-changed();
     in-out property <bool> dialog-editing: false;
+    in-out property <int> dialog-title-token: 0;
+    in-out property <bool> login-first-mount: true;
+    callback window-resized();
     in-out property <string> dialog-title;
     /// The web's .modal-row DATE shows <input type="date> as "DD/MM/YYYY".
     in-out property <string> dialog-date;
@@ -126,6 +135,7 @@ export component MainWindow inherits Window {
     in-out property <string> dialog-location;
     in-out property <string> dialog-notes;
     in-out property <bool> dialog-all-day: false;
+    in-out property <bool> dialog-times-disabled: false;
     in-out property <int> dialog-recurrence: 0;
     in-out property <[ReminderOption]> dialog-reminders: [];
     in-out property <[EventColor]> dialog-colors: [];
@@ -194,10 +204,25 @@ export component MainWindow inherits Window {
     // event, Escape closes the modal.  A FocusScope ancestor receives both
     // (keys bubble from the focused field); at the login gate the username
     // field's own init-focus runs after this scope's, as in the notes app.
+    // Same gate-focus handback as the notes app: the login username field
+    // holds focus until the gate unmounts, after which (Ctrl|Meta)+N would
+    // be dead until a click.
+    changed signed-in => { if root.signed-in { focusRegainTimer.running = true; } }
+    focusRegainTimer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => { focusRegainTimer.running = false; focusScope.focus(); }
+    }
+
     focusScope := FocusScope {
         init => { focusScope.focus(); }
         key-pressed(event) => {
-            if root.signed-in && (event.modifiers.control || event.modifiers.meta) && event.text == "n" { root.new-event(); return accept; }
+            // calendar.html:846 compares e.key.toLowerCase().  The web handler
+            // is ungated (modal z-20 over login z-10), but the native dialog
+            // lives inside the signed-in-only app tree, so at the gate it
+            // would open invisibly and steal focus - gated here instead
+            // (documented divergence, diff-review M4).
+            if root.signed-in && (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-event(); return accept; }
             if event.text == "\u{1b}" && root.show-dialog { root.cancel-event(); return accept; }
             reject
         }
@@ -446,10 +471,27 @@ export component MainWindow inherits Window {
                 // cannot override the media query, so neither can this.
                 if root.sidebar-open && root.width > 900px:
                     sidebar := Rectangle {
-                        width: 264px;
+                        // Web .sidebar is flex:0 0 264px INCLUDING its 1px
+                        // right border (border-box) - the divider sibling below
+                        // supplies that 1px, so the box is 263.
+                        width: 263px;
                         background: Theme.bg;
 
-                        VerticalLayout {
+                        // Web .sidebar { overflow-y:auto } (calendar.html:54):
+                        // the whole column scrolls (mini + calendars + upcoming
+                        // + side-note ≈675px of content in a 510px pane at the
+                        // preferred window height - fixed layout clipped the
+                        // trailing rows off-window).  sideCol height floors at
+                        // the viewport so the spring still pins the side-note
+                        // to the bottom when content is short, as flex does.
+                        sideScroll := Flickable {
+                            width: 100%;
+                            height: 100%;
+                            content-width: self.width;
+                            content-height: sideCol.preferred-height;
+                        sideCol := VerticalLayout {
+                            width: parent.width;
+                            height: max(self.preferred-height, parent.height);
                             padding: 12px;
                             spacing: 4px;
 
@@ -583,7 +625,7 @@ export component MainWindow inherits Window {
                                         Rectangle {
                                             width: 15px;
                                             height: 15px;
-                                            y: 8px;
+                                            y: 9.5px;
                                             border-radius: 4px;
                                             background: cal.visible ? Theme.accent : transparent;
                                             border-width: 1.5px;
@@ -592,7 +634,7 @@ export component MainWindow inherits Window {
                                                 VerticalLayout { alignment: center; HorizontalLayout { alignment: center; WebIconCheck { stroke-color: Theme.on-accent; preferred-width: 11px; preferred-height: 11px; } } }
                                         }
                                         // calendar.html:80 - .cal-dot { width:9px; height:9px }
-                                        Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: cal.color; y: 12px; }
+                                        Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: cal.color; y: 12.5px; }
                                         // calendar.html:79 - the name keeps --text even
                                         // when the calendar is hidden; only the
                                         // checkbox grays out (the CSS dims the row
@@ -631,8 +673,10 @@ export component MainWindow inherits Window {
                                         evRow := TouchArea {
                                             // calendar.html:83 - .up-item { padding:7px 8px }
                                             // over a 12px/600 title and a 10px time, so the
-                                            // row is 31 + 14 = 45px.  The native hard-set 42.
-                                            height: 45px;
+                                            // row is 31 + 14 = 45px for one-line titles.
+                                            // Height is AUTO (no hard-set): .up-title wraps
+                                            // in the web (no nowrap/elide there), growing
+                                            // the row past 45px for long titles.
                                             mouse-cursor: pointer;
                                             clicked => { root.event-clicked(ev.id); }
                                             Rectangle {
@@ -641,10 +685,11 @@ export component MainWindow inherits Window {
                                             }
                                             // web .up-item { padding:7px 8px; gap:9px } (calendar.html:83)
                                             HorizontalLayout {
-                                                x: 8px;
-                                                y: 7px;
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                padding-top: 7px;
+                                                padding-bottom: 7px;
                                                 width: 100%;
-                                                height: parent.height - 14px;
                                                 spacing: 9px;
                                                 // web .up-bar { width:3px; border-radius:2px;
                                                 // flex:0 0 auto } in a flex row with the default
@@ -663,7 +708,8 @@ export component MainWindow inherits Window {
                                                 }
                                                 VerticalLayout {
                                                     spacing: 1px;
-                                                    Text { text: ev.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
+                                                    horizontal-stretch: 1;
+                                                    Text { text: ev.title; font-size: 12px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
                                                     // calendar.html:87 - .up-time { font-size:10px }
                                                     Text { text: ev.time-label; font-size: 10px; color: Theme.text-faint; }
                                                 }
@@ -700,6 +746,21 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
+                        }
+                        Rectangle {
+                            x: parent.width - 10px;
+                            width: 10px;
+                            height: parent.height;
+                            visible: sideScroll.content-height > sideScroll.height;
+                            Rectangle {
+                                width: 10px;
+                                height: min(parent.height, parent.height * sideScroll.height / sideScroll.content-height);
+                                y: max(0px, min(parent.height - self.height,
+                                    -sideScroll.content-y / max(1px, sideScroll.content-height - sideScroll.height) * (parent.height - self.height)));
+                                border-radius: 5px;
+                                background: Theme.surface-3;
+                            }
+                        }
                     }
 
                 if root.sidebar-open && root.width > 900px:
@@ -720,6 +781,7 @@ export component MainWindow inherits Window {
                             vertical-stretch: 1;
                             columns: root.day-columns;
                             all-day: root.all-day;
+                            allday-height: root.allday-strip-height;
                             week-mode: false;
                             now-min: root.now-min;
                             event-clicked(id, day) => { root.week-event-clicked(id, day); }
@@ -730,6 +792,7 @@ export component MainWindow inherits Window {
                             vertical-stretch: 1;
                             columns: root.week-columns;
                             all-day: root.all-day;
+                            allday-height: root.allday-strip-height;
                             week-mode: true;
                             now-min: root.now-min;
                             event-clicked(id, day) => { root.week-event-clicked(id, day); }
@@ -840,6 +903,7 @@ export component MainWindow inherits Window {
         if root.show-dialog:
             EventDialog {
                 editing: root.dialog-editing;
+                title-focus-token <=> root.dialog-title-token;
                 title <=> root.dialog-title;
                     date-label <=> root.dialog-date;
                 start-time <=> root.dialog-start;
@@ -847,6 +911,7 @@ export component MainWindow inherits Window {
                 location <=> root.dialog-location;
                 notes <=> root.dialog-notes;
                 all-day <=> root.dialog-all-day;
+                times-disabled <=> root.dialog-times-disabled;
                 recurrence-index <=> root.dialog-recurrence;
                 reminders <=> root.dialog-reminders;
                 colors <=> root.dialog-colors;
@@ -885,6 +950,7 @@ export component MainWindow inherits Window {
     // app's own stacking), so it is the last child here.
     if !root.signed-in:
         LoginOverlay {
+            autofocus: root.login-first-mount;
             username <=> root.login-username;
             password <=> root.login-password;
             pass-caret-off: root.login-pass-caret-off;

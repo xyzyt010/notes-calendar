@@ -36,6 +36,10 @@ export struct MonthChip {
     id: string,
     title: string,
     color: color,
+    // Week all-day strip packing (flex-wrap:wrap in the web): Rust pre-packs
+    // chips into rows because Slint layouts cannot wrap.  Month chips ignore these.
+    strip-x: length,
+    strip-y: length,
     // calendar.html:101-102 - chip hover is filter:brightness(1.15), a
     // per-channel multiply.  Slint's Color.brighter() is an HSV-value scale
     // (a different transform), so the lightened colour is precomputed in Rust.

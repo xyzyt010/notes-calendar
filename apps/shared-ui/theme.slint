@@ -49,7 +49,13 @@ export global Theme {
     // Web search <mark> fill (--mark-bg). The 1px web border is #F9AB00.
     out property <color> mark-bg:       dark ? #614A19 : #FDE293;
     out property <color> icon:          dark ? (web-exact ? #9aa0a6 : #a7aab0) : #5f6368;   // web svg stroke: var(--text-dim)
-    out property <color> placeholder:   dark ? #9aa0a6 : #70757a;   // --placeholder, exact
+    // Chrome's UA ::placeholder ink.  Neither deployed stylesheet declares a
+    // placeholder colour or variable for the SEARCH pill, the login inputs or
+    // .editor-content (only .editor-title/.tag-add have explicit rules, both
+    // --text-faint), so the UA #757575 paints there - measured (117,117,117)
+    // in the web captures.  This token used to be #9aa0a6 (--text-dim), which
+    // is the colour of no placeholder the web draws.
+    out property <color> placeholder:   dark ? #757575 : #70757a;
 
     // ---- Accent (notes.yellod.dpdns.org blue) ----
     out property <color> accent:        dark ? #AECBFA : #1A73E8;

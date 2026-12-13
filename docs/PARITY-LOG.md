@@ -1996,3 +1996,159 @@ Metric re-measured (tools/parity98.py on rounds 801/805): S12 >= 98 on 11/36
 frames, median 97.47 - unchanged, as expected: this batch closed
 behavioural/state defects the still frames cannot show, not rasterisation.
 Strict 98% S12 parity remains disproven and unclaimed.
+
+## v1.1.75 - data-flow parity: load windows, save semantics, lock/debounce correctness
+
+Three fresh independent re-audits (notes interactive flows, calendar data
+flows, visual/animation audit) against the deployed web sources, on top of
+the v1.1.74 tree.  All HIGH/MED findings below verified in code; the visual
+audit's one MEDIUM (calendar timeline scrollbar thumb direction) and its
+LOWs are at the end.
+
+### Notes
+
+* **Colour indices 6/7 transposed (HIGH, pre-existing)**: Rust
+  NOTE_COLOR_HEX had #2D555E at 6 and #1E3A5F at 7; Theme.note-color and the
+  web NOTE_COLORS (notes.html:229) have 6 = #1E3A5F (darkblue), 7 = #2D555E
+  (lightblue).  Stored darkblue notes rendered lightblue and swatch clicks
+  wrote the wrong hex to the shared DB.  Array + names reordered to web
+  order; unit test corrected/extended (LIGHTBLUE=7, DARKBLUE/#1E3A5F=6).
+* **Lock correctness (HIGH)**: flush_note now refuses to write while
+  app-locked (the web's pending debounce PUT after logout gets a 401 and
+  never persists; previously the timer fired during the locked period and
+  saved retained editor fields).  Locking also blurs hidden fields to the
+  focus scope (80ms deferred, same timer as unlock regain) so typing cannot
+  land in invisible title/body/search inputs.  Probe-verified (nprobe5
+  r851/r852): edit made >350ms before lock persists; edit locked within
+  150ms is lost (DB title '') - exactly the web.
+* **lock_vault** used the unconditional flush; it now uses
+  flush_on_navigate (no flush in webexact on any logout route).
+* **Colour popover** closes on view/folder/tag navigation (web dismissal is
+  document-level, notes.html:593) and on force-deselect; fav-close already
+  landed earlier in this batch.  Native-layout droplet close: the overlay's
+  droplet-rect exception now also covers the native title-row droplet
+  (right-edge estimate - unverified by probe, native-only surface).
+* **Layout forcing non-persistent, fully**: switch-in no longer mutates
+  state.dark (it was persisted by the save_config right after, permanently
+  losing a light-mode user's preference); switch-out now restores
+  dark/sort/pinned-first/show-dates from stored prefs immediately instead
+  of only at restart.  Boot forcing was already UI-level only.
+* **Stale title-focus token**: apply_to_editor and force_deselect clear the
+  token (on_new_note bumps it after select_note, so card clicks can no
+  longer refire a dead Ctrl+N token when a pane recreates); the timer path
+  still only consumes on a real focus.
+* **Tag remove** bumps the tag-focus-loss token too (renderTags rebuilds
+  the row on remove, notes.html:536 - the add input is destroyed there as
+  well); the token handler gained a seen-guard like the title token.
+  Tag-duplicate check is now exact (web includes() on the lowercased
+  input), not case-insensitive.
+* **Debounce stamp**: Saved/Error + edited-label now stamp only if the
+  editor still shows the note the edit belonged to (generation alone let a
+  fast navigation stamp the freshly selected note).
+* **Find timer** self-starts (running = true + self-stop); it used
+  restart(), which measuredly does not start a stopped Slint timer
+  (native layouts only - find is unreachable in webexact).
+* **Search haystack** uses the server preview semantics (truncate_preview:
+  4096-char cut backing off to the last whitespace + ellipsis, model.rs)
+  instead of a raw 4096-char slice.
+* Earlier in this batch (unchanged by the re-audits except as noted):
+  per-view archived/trashed clauses, webexact updated_at preservation via
+  update_note_with_key_keep_ts (H1 of the diff review), title double
+  padding 26+26 -> 26, tag packing budget from real pane geometry, copy
+  from DB cache in webexact, force_deselect webexact-only, unfiltered
+  predicate layout-aware, gate hoisted above both shortcut branches,
+  Ctrl+N/K intercepts in find/tag inputs.
+
+### Calendar
+
+* **Load window anchored (F1)**: load_all_state caches loaded_events +
+  loaded_upcoming at boot/sign-in/save/delete only; refresh_all renders
+  from cache (no re-query, no fresh now()).  Upcoming recomputes only at
+  loadAll and calendar toggle (web renderSidebar), never on navigation.
+* **All-day effective interval (F2/M5)**: occurrences() tests all-day spans
+  as [startOfDay, startOfDay(end)+1d) (date-inclusive, calendar.html:347)
+  while upcoming keeps the web's raw end > now retain.
+* **Zero/negative spans (F3)**: day/week use the web per-day predicate
+  (spans still paint at the 15-min floor); last_covered_date handles the
+  zero-at-midnight sentinel and subtracts 1 microsecond (not 1s) for
+  positive spans ending just past midnight.
+* **Dangling calendar (F4)**: prefill sentinel -1 (blank select, save ->
+  null) vs null -> calendars[0]; display binding guards the -1 index.
+* **Save semantics (F6/F9/F11/F12)**: invalid DATE rejects the save (modal
+  stays - the web throws pre-try); empty-title reject refocuses the title
+  via token; strict === swatch ring with null/"" ringing the first swatch
+  (selectedColor carry); new-event reminders default off, stored reminders
+  preserved on edit.
+* **Hex parsing (F10) corrected**: the re-audit caught my own first version
+  rotating 8-digit channels (RR passed as alpha).  Now CSS-correct
+  #RRGGBBAA/#RGBA with alpha preserved through brighten; " "/"#" ->
+  transparent (truthy invalid); "##abc" invalid; basic named colours map.
+* **Click-to-open** reads loaded_events (web state.events.find), not the
+  DB; the save path still re-fetches (server PUT merge semantics).
+* **Strip budget** -26 (sidebar + scrollbar reserve + padding; the strip
+  spans full content width) with repack on sidebar toggle and on resize
+  (guarded >8px deltas).  Busy-span loops clipped to displayed ranges;
+  DST skipped-midnight probe in local_midnight.
+* **Login**: username trim == "admin" exact, password exact-empty only;
+  logout keeps password + error (showLogin), autofocus only first mount;
+  sign-in refreshes after load_all_state.
+* **Visual (re-audit)**: timeline scrollbar thumb now negates content-y
+  and clamps (it slid up off-track when scrolled - every other thumb
+  already did this); dialog Field placeholders + disabled text use the UA
+  grey #757575 (Theme.placeholder), not --text-faint; the DATE/START/END/
+  CALENDAR picker glyphs now paint (explicit 15px width/height - preferred
+  alone sizes to zero outside a layout - in the measured web ink #1C1E1E);
+  swatch-hover animate pins the CSS default ease.
+
+### Documented divergences (accepted, not regressions)
+
+* Notes title sits inside the scroll area in ALL layouts.  A native pinned
+  duplicate was attempted and reverted: ids inside Slint `if` blocks are
+  not accessible from outside, so the duplicate cannot be focused
+  (compiler-verified).  Webexact - the parity target - matches the web.
+* Tag X glyph claim from the visual audit was checked and is WRONG:
+  notes.html:514's svg has viewBox="0 0 24 24" at 12px, i.e. a full X -
+  the native already matches.
+* Calendar Ctrl+N stays gated on signed-in (the web modal would stack
+  over the gate, but the native dialog lives inside the signed-in tree and
+  would open invisibly + steal focus).  Calendar has no password verifier
+  or session persistence (local-only gate by design; notes gate is exact).
+* Remaining LOWs left as-is: week all-day strip event-major vs day-major
+  order (narrow trigger), dangling-calendar click cycles to index 0 (no
+  dropdown exists natively), disabled START/END fields are read-only
+  (focusable) rather than disabled, login carets do not blink (static
+  captures match Chrome's "on" phase), no keyboard-focus outlines on
+  TouchAreas, search-pill icon/badge hit-area, off-palette note colours
+  fall back to default on cards (palette index cannot carry a hex),
+  card-click focus retention in the split pane, tag packing repacks on
+  list-width change but not pure window resize, calendar now-line ticks
+  by the minute (web only at render).
+
+### Verification (3+ fresh rounds each, refs re-captured same session)
+
+Web references were wiped with /tmp and re-captured fresh (webloginfocus,
+webcap-r840 views/toggled, webhover-r840, webeditor, verK-web-r840
+12-states + compact) from the deployed :8760 (read-only GETs + the login
+POST the harness requires; the live service was never touched otherwise).
+
+* Notes rounds 840/841/842 (login3x + views + states2 + editor + notes12
+  each): all rc=0; sampled frames byte-identical across the three rounds.
+  Post-fix round 846: every frame byte-identical to 840 except where
+  batch-5 pixels changed (none in the seeded set - colours 6/7 unexercised
+  by the fixture, covered by unit test instead).
+* Calendar rounds 843/844/845: all rc=0, no byte-identical (duplicate)
+  frames; day/week frames differ between rounds only by the now-line
+  minute (cmp means identical).  Post-fix round 848: modal picker glyphs
+  paint (66px of #1C1E1E in the DATE glyph box, was 0); modal S12/MAE
+  unchanged at 2dp (glyphs are ~0.02% of pixels - correctness, not score).
+* parity98 (S12 strict metric): 11/33 frames >= 98.00, median 97.52,
+  min 94.94 (cal year), MAEsim >= 98.00 on 33/33 (min 98.48) - identical
+  before and after the post-audit batches.  Login gates pass both apps
+  (notes 99.18/99.14, calendar 99.05).  Strict 98% S12 parity remains
+  disproven and unclaimed: the residual is antialiasing from the web's
+  fractional 1536.25px window width vs the native's integer geometry,
+  confirmed by AAsim > S12 on every frame.
+* Probes: post-unlock Ctrl+N/title-focus (830-834, prior session),
+  lock-flush guard (851/852 above).  Local: ycore 15/15, notes
+  colour-index test pass; VM build notes+calendar and cargo check
+  -p suite-web both clean.

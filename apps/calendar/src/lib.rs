@@ -44,6 +44,13 @@ struct AppState {
     editing_start: Option<DateTime<Utc>>,
     editing_end: Option<DateTime<Utc>>,
     fired_reminders: std::collections::HashSet<(Uuid, i64, usize)>,
+    /// state.events equivalent: fetched ONCE at loadAll points (boot/sign-in/
+    /// save/delete), never re-anchored by navigation (calendar.html:354-364).
+    loaded_events: Vec<Event>,
+    /// renderUpcoming cache: recomputed ONLY at loadAll points and calendar
+    /// toggle (web renderSidebar), never by render()/navigation.
+    loaded_upcoming: Vec<UpcomingEvent>,
+    last_repack_w: f32,
 }
 
 // ---------- generic helpers ----------
@@ -54,9 +61,68 @@ fn data_dir() -> PathBuf {
 }
 
 fn parse_hex(s: &str) -> slint::Color {
-    let h = s.trim().trim_start_matches('#');
-    let v = u32::from_str_radix(h, 16).unwrap_or(0xaecbfa);
-    slint::Color::from_rgb_u8(((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8)
+    // The web paints the raw stored string as a CSS colour: #abc/#abcd expand
+    // per-digit, #rrggbbaa carries alpha, and an invalid non-empty string
+    // paints NOTHING (transparent - the #101418 text then sits on the dark
+    // page).  Empty string is the callers' `e.color || '#aecbfa'` case.
+    if s.is_empty() {
+        return slint::Color::from_argb_u8(255, 0xae, 0xcb, 0xfa);
+    }
+    let t = s.trim();
+    // CSS named colours paint in the web; map the basic keywords (the full
+    // CSS named-colour table is out of scope - invalid strings stay transparent).
+    match t.to_ascii_lowercase().as_str() {
+        "transparent" => return slint::Color::from_argb_u8(0, 0, 0, 0),
+        "black" => return slint::Color::from_argb_u8(255, 0, 0, 0),
+        "white" => return slint::Color::from_argb_u8(255, 255, 255, 255),
+        "red" => return slint::Color::from_argb_u8(255, 255, 0, 0),
+        "green" => return slint::Color::from_argb_u8(255, 0, 128, 0),
+        "lime" => return slint::Color::from_argb_u8(255, 0, 255, 0),
+        "blue" => return slint::Color::from_argb_u8(255, 0, 0, 255),
+        "yellow" => return slint::Color::from_argb_u8(255, 255, 255, 0),
+        "cyan" | "aqua" => return slint::Color::from_argb_u8(255, 0, 255, 255),
+        "magenta" | "fuchsia" => return slint::Color::from_argb_u8(255, 255, 0, 255),
+        "orange" => return slint::Color::from_argb_u8(255, 255, 165, 0),
+        "purple" => return slint::Color::from_argb_u8(255, 128, 0, 128),
+        "pink" => return slint::Color::from_argb_u8(255, 255, 192, 203),
+        "brown" => return slint::Color::from_argb_u8(255, 165, 42, 42),
+        "gray" | "grey" => return slint::Color::from_argb_u8(255, 128, 128, 128),
+        "silver" => return slint::Color::from_argb_u8(255, 192, 192, 192),
+        "maroon" => return slint::Color::from_argb_u8(255, 128, 0, 0),
+        "navy" => return slint::Color::from_argb_u8(255, 0, 0, 128),
+        "teal" => return slint::Color::from_argb_u8(255, 0, 128, 128),
+        "olive" => return slint::Color::from_argb_u8(255, 128, 128, 0),
+        _ => {}
+    }
+    // Strip ONE leading '#': "##abc" stays invalid -> transparent below.
+    let h = t.strip_prefix('#').unwrap_or(t);
+    if h.is_empty() {
+        // "#" or whitespace-only: truthy invalid CSS in the web -> transparent.
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    }
+    let full: Option<String> = match h.len() {
+        3 | 4 => Some(h.chars().flat_map(|c| [c, c]).collect()),
+        6 | 8 => Some(h.to_string()),
+        _ => None,
+    };
+    let Some(full) = full else {
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    };
+    let Ok(v) = u32::from_str_radix(&full, 16) else {
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    };
+    if full.len() == 8 {
+        // #RRGGBBAA: alpha is the LOW byte - from_argb_u8 takes (a, r, g, b).
+        // (The first version passed RR as alpha and rotated the channels.)
+        slint::Color::from_argb_u8(
+            (v & 0xff) as u8,
+            ((v >> 24) & 0xff) as u8,
+            ((v >> 16) & 0xff) as u8,
+            ((v >> 8) & 0xff) as u8,
+        )
+    } else {
+        slint::Color::from_argb_u8(255, ((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8)
+    }
 }
 
 /// CSS `filter: brightness(f)` over an opaque colour: each channel is MULTIPLIED
@@ -65,7 +131,7 @@ fn parse_hex(s: &str) -> slint::Color {
 /// first attempt did.)
 fn brighten(c: slint::Color, f: f32) -> slint::Color {
     let ch = |v: u8| ((v as f32) * f).round().min(255.0) as u8;
-    slint::Color::from_rgb_u8(ch(c.red()), ch(c.green()), ch(c.blue()))
+    slint::Color::from_argb_u8(c.alpha(), ch(c.red()), ch(c.green()), ch(c.blue()))
 }
 
 /// rgba(0,0,0,.25) composited over `base` - the web's
@@ -113,11 +179,25 @@ fn week_start_of(d: NaiveDate) -> NaiveDate {
 }
 
 fn local_midnight(d: NaiveDate) -> DateTime<Utc> {
-    Local
-        .from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap())
-        .single()
-        .map(|t| t.with_timezone(&Utc))
-        .unwrap_or_else(Utc::now)
+    // earliest() (not single()): on DST-transition days local midnight may be
+    // ambiguous (fall-back) or skipped (spring-forward at 00:00).  The web's
+    // `new Date(y,m,d)` normalises to the first valid instant; falling back
+    // to Utc::now (the old code) made every day boundary "now" on those days.
+    let naive = d.and_hms_opt(0, 0, 0).unwrap();
+    if let Some(t) = Local.from_local_datetime(&naive).earliest() {
+        return t.with_timezone(&Utc);
+    }
+    // Midnight doesn't exist (spring-forward at 00:00 in some zones): the
+    // web's `new Date(y,m,d)` normalises forward to the first valid instant.
+    // Advance in 15-minute steps until a local mapping exists.
+    let mut probe = naive;
+    for _ in 0..96 {
+        probe += Duration::minutes(15);
+        if let Some(t) = Local.from_local_datetime(&probe).earliest() {
+            return t.with_timezone(&Utc);
+        }
+    }
+    Local.from_utc_datetime(&naive).with_timezone(&Utc)
 }
 
 fn local_date(dt: DateTime<Utc>) -> NaiveDate {
@@ -163,98 +243,32 @@ fn minutes_since_midnight(dt: DateTime<Utc>) -> i64 {
 
 // ---------- recurrence expansion ----------
 
-/// Expand an event's occurrences into [from, to) (UTC instants).
+/// Occurrences of an event in [from, to) (UTC instants).
+///
+/// The web has NO recurrence: calendar.html never mentions it, the API does
+/// not accept it, and every render tests the single base span
+/// (eventsIntersect, calendar.html:345-351).  A stored recurring event
+/// therefore renders ONCE at its base start in the web app, while the native
+/// used to expand it forever.  Parity: always the base span (the stored
+/// recurrence value is preserved untouched on edit, but never rendered).
 fn occurrences(ev: &Event, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Utc>> {
-    let mut out = Vec::new();
-    let start = ev.start;
-    // Non-recurring: include if it overlaps the window.
-    let duration = ev.end - ev.start;
-    match ev.recurrence {
-        None => {
-            if start < to && ev.end > from {
-                out.push(start);
-            }
-        }
-        Some(Recurrence::Daily) => {
-            let mut t = start;
-            while t < to && out.len() < 400 {
-                if t + duration > from {
-                    out.push(t);
-                }
-                t += Duration::days(1);
-            }
-        }
-        Some(Recurrence::Weekdays) => {
-            let mut t = start;
-            while t < to && out.len() < 400 {
-                let wd = t.with_timezone(&Local).weekday().num_days_from_monday();
-                if wd < 5 && t + duration > from {
-                    out.push(t);
-                }
-                t += Duration::days(1);
-            }
-        }
-        Some(Recurrence::Weekly) | Some(Recurrence::EveryNWeeks(_)) | Some(Recurrence::Custom) => {
-            let step = match ev.recurrence {
-                Some(Recurrence::EveryNWeeks(n)) if n > 1 => n as i64,
-                _ => 1,
-            };
-            let mut t = start;
-            while t < to && out.len() < 400 {
-                if t + duration > from {
-                    out.push(t);
-                }
-                t += Duration::weeks(step);
-            }
-        }
-        Some(Recurrence::Monthly) => {
-            let start_l = start.with_timezone(&Local);
-            let dom = start_l.day();
-            let (hh, mm) = (start_l.hour(), start_l.minute());
-            let mut y = start_l.year();
-            let mut m = start_l.month();
-            loop {
-                let dim = days_in_month(y, m);
-                let d = dom.min(dim);
-                let naive = NaiveDate::from_ymd_opt(y, m, d).unwrap();
-                if let Some(t_local) = Local.from_local_datetime(&naive.and_hms_opt(hh, mm, 0).unwrap()).single() {
-                    let t = t_local.with_timezone(&Utc);
-                    if t + duration > from {
-                        out.push(t);
-                    }
-                    if t >= to || out.len() > 400 {
-                        break;
-                    }
-                }
-                if m == 12 {
-                    y += 1;
-                    m = 1;
-                } else {
-                    m += 1;
-                }
-            }
-        }
-        Some(Recurrence::Yearly) => {
-            let start_l = start.with_timezone(&Local);
-            let (mon, dom, hh, mm) = (start_l.month(), start_l.day(), start_l.hour(), start_l.minute());
-            let mut y = start_l.year();
-            loop {
-                let dim = days_in_month(y, mon);
-                let naive = NaiveDate::from_ymd_opt(y, mon, dom.min(dim)).unwrap();
-                if let Some(t_local) = Local.from_local_datetime(&naive.and_hms_opt(hh, mm, 0).unwrap()).single() {
-                    let t = t_local.with_timezone(&Utc);
-                    if t + duration > from {
-                        out.push(t);
-                    }
-                    if t >= to || out.len() > 400 {
-                        break;
-                    }
-                }
-                y += 1;
-            }
-        }
+    // All-day intersect is DATE-inclusive in the web (calendar.html:347-348:
+    // startOfDay(s) <= day && startOfDay(en) >= day), so an all-day event
+    // ending exactly at `from` (the common end=next-midnight idiom) still
+    // covers that day.  Test all-day spans as [startOfDay, startOfDay(end)+1d);
+    // timed spans keep the raw [start, end) test (calendar.html:350).
+    let (s, e) = if ev.all_day {
+        let s = local_midnight(local_date(ev.start));
+        let e = local_midnight(local_date(ev.end)) + Duration::days(1);
+        (s, e)
+    } else {
+        (ev.start, ev.end)
+    };
+    if s < to && e > from {
+        vec![ev.start]
+    } else {
+        Vec::new()
     }
-    out
 }
 
 fn days_in_month(y: i32, m: u32) -> u32 {
@@ -265,17 +279,45 @@ fn days_in_month(y: i32, m: u32) -> u32 {
         .day()
 }
 
+/// The last local date an occurrence covers.  All-day coverage is
+/// date-inclusive of the end date (calendar.html:348); a timed event ending
+/// exactly at midnight does NOT touch the next day (eventsIntersect uses
+/// end > dayStart, calendar.html:350), so its last date is end-1s.
+fn last_covered_date(ev: &Event, occ: DateTime<Utc>) -> NaiveDate {
+    let occ_end = occ + (ev.end - ev.start);
+    if ev.all_day {
+        return local_date(occ_end);
+    }
+    if occ_end <= occ {
+        // Zero/negative timed span: the web's per-day predicate
+        // (s < dayEnd && en > dayStart, calendar.html:350) covers the days
+        // from occ's date through occ_end's date - EXCEPT when occ_end lands
+        // exactly on a local midnight (en > dayStart fails for that day and
+        // s < dayEnd fails for the previous), which covers nothing.
+        let occ_day = local_date(occ);
+        if occ_end <= local_midnight(occ_day) {
+            return occ_day - Duration::days(1);
+        }
+        return local_date(occ_end);
+    }
+    local_date(occ_end - Duration::microseconds(1))
+}
+
 /// All occurrences of all visible events overlapping [from, to), as (event, occurrence_start).
+/// `hidden_known` = ids of calendars that exist AND are toggled off.  Events
+/// whose calendar_id is null OR dangling (calendar deleted) are SHOWN, exactly
+/// like the web's visibleEvents (`!cal || cal.visible`, calendar.html:369) -
+/// the old visible-set test hid dangling orphans from every view.
 fn occurrences_in_range(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    hidden_known: &std::collections::HashSet<Uuid>,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> Vec<(Event, DateTime<Utc>)> {
     let mut out = Vec::new();
     for ev in events {
         if let Some(cid) = ev.calendar_id {
-            if !visible.contains(&cid) {
+            if hidden_known.contains(&cid) {
                 continue;
             }
         }
@@ -284,6 +326,10 @@ fn occurrences_in_range(
         }
     }
     out
+}
+
+fn hidden_calendar_ids(state: &AppState) -> std::collections::HashSet<Uuid> {
+    state.calendars.iter().filter(|c| !c.visible).map(|c| c.id).collect()
 }
 
 // ---------- timeline overlap layout ----------
@@ -364,16 +410,19 @@ fn weekday_label(d: NaiveDate) -> &'static str {
 fn date_title(state: &AppState) -> String {
     let c = state.cursor;
     match state.view {
-        0 => c.format("%A, %B %d, %Y").to_string(),
+        // calendar.html:719-720: day title uses day:'numeric' (no zero pad);
+        // the week title uses SHORT month names and the end year only, even
+        // across a year boundary ("Dec 28 – Jan 3, 2027").
+        0 => c.format("%A, %B %-d, %Y").to_string(),
         1 => {
             let s = week_start_of(c);
             let e = s + Duration::days(6);
-            if s.month() == e.month() {
-                format!("{} {} – {}, {}", s.format("%B"), s.day(), e.day(), e.year())
+            if s.month() == e.month() && s.year() == e.year() {
+                format!("{} {} – {}, {}", s.format("%b"), s.day(), e.day(), e.year())
             } else if s.year() == e.year() {
                 format!("{} {} – {} {}, {}", s.format("%b"), s.day(), e.format("%b"), e.day(), e.year())
             } else {
-                format!("{} {}, {} – {} {}, {}", s.format("%b"), s.day(), s.year(), e.format("%b"), e.day(), e.year())
+                format!("{} {} – {} {}, {}", s.format("%b"), s.day(), e.format("%b"), e.day(), e.year())
             }
         }
         2 => c.format("%B %Y").to_string(),
@@ -384,6 +433,7 @@ fn date_title(state: &AppState) -> String {
 struct DayContent {
     blocks_per_day: Vec<Vec<HourEventRect>>,
     all_day: Vec<MonthChip>,
+    allday_height: f32,
 }
 
 /// Day → timeline-event columns map, used by the day/week views.
@@ -391,12 +441,13 @@ type TimedEventMap = BTreeMap<usize, Vec<(Uuid, DateTime<Utc>, DateTime<Utc>, Ev
 
 fn build_day_columns(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    hidden: &std::collections::HashSet<Uuid>,
     days: &[NaiveDate],
+    strip_budget: f32,
 ) -> DayContent {
     let range_start = local_midnight(days[0]);
     let range_end = local_midnight(*days.last().unwrap()) + Duration::days(1);
-    let occs = occurrences_in_range(events, visible, range_start, range_end);
+    let occs = occurrences_in_range(events, hidden, range_start, range_end);
 
     let mut timed: TimedEventMap = BTreeMap::new();
     let mut all_day: Vec<MonthChip> = Vec::new();
@@ -424,6 +475,8 @@ fn build_day_columns(
                         title: title.into(),
                         color: fill,
                         hover_color: hover,
+                        strip_x: 0.0.into(),
+                        strip_y: 0.0.into(),
                     });
                     break;
                 }
@@ -435,9 +488,12 @@ fn build_day_columns(
             for (i, d) in days.iter().enumerate() {
                 let day_start = local_midnight(*d);
                 let day_end = day_start + Duration::days(1);
-                let clip_start = occ.max(day_start);
-                let clip_end = end.min(day_end);
-                if clip_start < clip_end {
+                // Web predicate on the ORIGINAL span (calendar.html:350);
+                // zero/negative spans still paint (duration floored at 15min
+                // by the layout), the old clip test dropped them all.
+                if occ < day_end && end > day_start {
+                    let clip_start = occ.max(day_start);
+                    let clip_end = end.min(day_end);
                     timed.entry(i).or_default().push((ev.id, clip_start, clip_end, ev.clone()));
                 }
             }
@@ -478,7 +534,35 @@ fn build_day_columns(
         }
         blocks_out.push(blocks);
     }
-    DayContent { blocks_per_day: blocks_out, all_day }
+    // Week strip flex-wrap packing (calendar.html:130): Slint layouts cannot
+    // wrap, so rows are precomputed here with estimated chip widths
+    // (10px/600 Noto Sans averages ~6.3px/char + 12px chip padding; the
+    // ALL DAY label + gap reserve 58px on the first row, further rows start
+    // at the strip's left padding edge).  Estimates can drift a few px from
+    // the web at wrap boundaries - the alternative (one row, chips clipped
+    // off the right edge) is strictly worse.
+    let mut allday_height = 36.0f32;
+    if days.len() > 1 && !all_day.is_empty() {
+        let budget = strip_budget.max(120.0);
+        let mut x = 58.0f32;
+        let mut y = 0.0f32;
+        let mut row_start = 58.0f32;
+        let mut rows = 1i32;
+        for chip in all_day.iter_mut() {
+            let w = chip.title.chars().count() as f32 * 6.3 + 12.0;
+            if x + w > budget && x > row_start {
+                x = 0.0;
+                row_start = 0.0;
+                y += 32.0;
+                rows += 1;
+            }
+            chip.strip_x = x.into();
+            chip.strip_y = y.into();
+            x += w + 6.0;
+        }
+        allday_height = 10.0 + rows as f32 * 26.0 + (rows - 1) as f32 * 6.0;
+    }
+    DayContent { blocks_per_day: blocks_out, all_day, allday_height }
 }
 
 // ---------- month / year / mini-month builders ----------
@@ -489,28 +573,18 @@ struct MonthGrid {
 
 fn month_grid(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    hidden: &std::collections::HashSet<Uuid>,
     grid_start: NaiveDate,
     cursor: NaiveDate,
     today: NaiveDate,
 ) -> MonthGrid {
     let days: Vec<NaiveDate> = (0..42).map(|i| grid_start + Duration::days(i)).collect();
-    let occs = occurrences_in_range(events, visible, local_midnight(grid_start), local_midnight(grid_start + Duration::days(42)) + Duration::days(1));
+    let occs = occurrences_in_range(events, hidden, local_midnight(grid_start), local_midnight(grid_start + Duration::days(42)) + Duration::days(1));
 
     // Count events per day
     let mut per_day: Vec<Vec<MonthChip>> = vec![Vec::new(); 42];
     for (ev, occ) in occs {
-        let dur = ev.end - ev.start;
-        let occ_end = occ + dur;
-        // All-day coverage is date-inclusive of the end date
-        // (calendar.html:348); a timed event ending exactly at midnight does
-        // NOT touch the next day (eventsIntersect uses end > dayStart,
-        // calendar.html:350), so its last covered date excludes the end date.
-        let last = if ev.all_day || occ_end <= occ {
-            local_date(occ_end)
-        } else {
-            local_date(occ_end - Duration::seconds(1))
-        };
+        let last = last_covered_date(&ev, occ);
         let fill = parse_hex(ev.color.as_deref().unwrap_or("#aecbfa"));
         let hover = brighten(fill, 1.15);
         for (i, d) in days.iter().enumerate() {
@@ -520,6 +594,8 @@ fn month_grid(
                     title: ev.title.clone().into(),
                     color: fill,
                     hover_color: hover,
+                    strip_x: 0.0.into(),
+                    strip_y: 0.0.into(),
                 });
             }
         }
@@ -550,19 +626,20 @@ struct YearGrid {
 
 fn year_grid(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    hidden: &std::collections::HashSet<Uuid>,
     year: i32,
     today: NaiveDate,
 ) -> YearGrid {
     let year_start = local_midnight(NaiveDate::from_ymd_opt(year, 1, 1).unwrap());
     let year_end = local_midnight(NaiveDate::from_ymd_opt(year + 1, 1, 1).unwrap());
-    let occs = occurrences_in_range(events, visible, year_start, year_end);
+    let occs = occurrences_in_range(events, hidden, year_start, year_end);
 
+    let year_first = NaiveDate::from_ymd_opt(year, 1, 1).unwrap();
+    let year_last = NaiveDate::from_ymd_opt(year + 1, 1, 1).unwrap() - Duration::days(1);
     let mut busy: std::collections::HashSet<NaiveDate> = std::collections::HashSet::new();
     for (ev, occ) in occs {
-        let dur = ev.end - ev.start;
-        let mut d = local_date(occ);
-        let end_d = local_date(occ + dur);
+        let mut d = local_date(occ).max(year_first);
+        let end_d = last_covered_date(&ev, occ).min(year_last);
         while d <= end_d {
             busy.insert(d);
             d += Duration::days(1);
@@ -596,19 +673,19 @@ fn year_grid(
 
 fn mini_month(
     events: &[Event],
-    visible: &std::collections::HashSet<Uuid>,
+    hidden: &std::collections::HashSet<Uuid>,
     month_start: NaiveDate,
     cursor: NaiveDate,
     today: NaiveDate,
 ) -> (Vec<MiniDay>, i32) {
     let grid_start = week_start_of(month_start);
     let days: Vec<NaiveDate> = (0..42).map(|i| grid_start + Duration::days(i)).collect();
-    let occs = occurrences_in_range(events, visible, local_midnight(grid_start), local_midnight(grid_start + Duration::days(42)) + Duration::days(1));
+    let occs = occurrences_in_range(events, hidden, local_midnight(grid_start), local_midnight(grid_start + Duration::days(42)) + Duration::days(1));
+    let grid_last = *days.last().unwrap();
     let mut busy: std::collections::HashSet<NaiveDate> = std::collections::HashSet::new();
     for (ev, occ) in occs {
-        let dur = ev.end - ev.start;
-        let mut d = local_date(occ);
-        let end_d = local_date(occ + dur);
+        let mut d = local_date(occ).max(grid_start);
+        let end_d = last_covered_date(&ev, occ).min(grid_last);
         while d <= end_d {
             busy.insert(d);
             d += Duration::days(1);
@@ -632,19 +709,20 @@ fn mini_month(
     (cells, lead)
 }
 
-fn upcoming_events(
-    events: &[Event],
-    _visible: &std::collections::HashSet<Uuid>,
-) -> Vec<UpcomingEvent> {
+fn upcoming_events(events: &[Event]) -> Vec<UpcomingEvent> {
     // Web renderUpcoming() (calendar.html:394-398) reads state.events - the
     // load window now-30d..now+120d - with NO visibility filter: events on
     // hidden calendars and orphans (calendar deleted) all appear.  The
     // native filtered to visible calendars over a 90-day window.
     let now = Utc::now();
     let window_end = now + Duration::days(120);
-    let all_calendars: std::collections::HashSet<Uuid> =
-        events.iter().filter_map(|e| e.calendar_id).collect();
-    let mut list = occurrences_in_range(events, &all_calendars, now, window_end);
+    let none_hidden = std::collections::HashSet::new();
+    let mut list = occurrences_in_range(events, &none_hidden, now, window_end);
+    // Web predicate verbatim (calendar.html:396): raw end > now.  The
+    // all-day effective-interval test in occurrences() would otherwise keep
+    // all-day events that ended today at midnight (their transformed end is
+    // tomorrow midnight) - the web excludes them.
+    list.retain(|(ev, _)| ev.end > now);
     list.sort_by_key(|(_, occ)| *occ);
     list.dedup_by(|a, b| a.0.id == b.0.id && a.1 == b.1);
     list.into_iter()
@@ -660,18 +738,16 @@ fn upcoming_events(
 }
 
 fn sidebar_calendars(state: &AppState, events: &[Event]) -> Vec<SidebarCalendar> {
-    // Web counts come from state.events - the load window
-    // [now-30d, now+120d] with the server's overlap test
-    // (start < to && end > from, events_in_range) - not every stored event.
-    let win_from = Utc::now() - Duration::days(30);
-    let win_to = Utc::now() + Duration::days(120);
+    // Web counts come straight from state.events (calendar.html:378) - the
+    // loaded window vec, re-filtered by nothing.  (Re-filtering with a fresh
+    // now() here drifted counts away from the grids after time at the gate.)
     state
         .calendars
         .iter()
         .map(|c| {
             let count = events
                 .iter()
-                .filter(|e| e.calendar_id == Some(c.id) && e.start < win_to && e.end > win_from)
+                .filter(|e| e.calendar_id == Some(c.id))
                 .count();
             SidebarCalendar {
                 id: c.id.to_string().into(),
@@ -687,17 +763,49 @@ fn sidebar_calendars(state: &AppState, events: &[Event]) -> Vec<SidebarCalendar>
 
 // ---------- master refresh ----------
 
+/// The web's loadAll() (calendar.html:354-364): fetches calendars + the
+/// [now-30d, now+120d] event window (events_in_range: start < to && end >
+/// from, ordered all_day DESC, start ASC - that order also decides
+/// month-chip overflow) into state.events.  Called ONLY at boot, sign-in
+/// success, and after save/delete - render() never refetches, so the window
+/// is anchored to those moments, not re-anchored by every navigation click.
+fn load_all_state(state: &Rc<RefCell<AppState>>) {
+    let now = Utc::now();
+    let (events, calendars) = {
+        let s = state.borrow();
+        (
+            cal_store::events_in_range(&s.db, now - Duration::days(30), now + Duration::days(120)).unwrap_or_default(),
+            cal_store::list_calendars(&s.db).unwrap_or_default(),
+        )
+    };
+    let upcoming = upcoming_events(&events);
+    let mut s = state.borrow_mut();
+    s.loaded_events = events;
+    s.calendars = calendars;
+    s.loaded_upcoming = upcoming;
+}
+
 fn refresh_all(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
-    let events: Vec<Event> = cal_store::list_events(&state.borrow().db).unwrap_or_default();
+    let events: Vec<Event> = state.borrow().loaded_events.clone();
+    let hidden = hidden_calendar_ids(&state.borrow());
     let visible = visible_calendar_ids(&state.borrow());
     let today = Local::now().date_naive();
+    // Statusbar count = visibleEvents().length over the window (every view
+    // sets it, calendar.html:505/513/673/708): hidden-calendar events are
+    // excluded, orphans (null or dangling calendar_id) are included.
+    let known: std::collections::HashSet<Uuid> = state.borrow().calendars.iter().map(|c| c.id).collect();
+    let visible_count = events
+        .iter()
+        .filter(|e| e.calendar_id.map_or(true, |cid| !known.contains(&cid) || visible.contains(&cid)))
+        .count();
+    ui.set_event_count(visible_count as i32);
 
     ui.set_date_title(to_shared(&date_title(&state.borrow())));
     ui.set_view(state.borrow().view);
 
     // Sidebar: mini month for cursor month
     let month_start = state.borrow().cursor.with_day(1).unwrap();
-    let (mini_days, mini_lead) = mini_month(&events, &visible, month_start, state.borrow().cursor, today);
+    let (mini_days, mini_lead) = mini_month(&events, &hidden, month_start, state.borrow().cursor, today);
     ui.set_mini_month_title(to_shared(&month_start.format("%B %Y").to_string()));
     ui.set_mini_days(ModelRc::new(VecModel::from(mini_days)));
     ui.set_mini_lead(mini_lead);
@@ -706,15 +814,24 @@ fn refresh_all(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     {
         let s = state.borrow();
         ui.set_calendars(ModelRc::new(VecModel::from(sidebar_calendars(&s, &events))));
-        ui.set_upcoming(ModelRc::new(VecModel::from(upcoming_events(&events, &visible))));
+        ui.set_upcoming(ModelRc::new(VecModel::from(s.loaded_upcoming.clone())));
     }
 
     let view = state.borrow().view;
+    // Logical window width for the week strip's wrap budget (content width
+    // minus the sidebar when shown, the 56px gutter, the 10px scrollbar
+    // reserve and the strip's own 8+8 padding).
+    let win_w = ui.window().size().width as f32 / ui.window().scale_factor().max(0.1);
+    // The strip spans the full content width (ABOVE the gutter+grid,
+    // calendar.html:608-622): budget = pane - sidebar - 10px scrollbar
+    // reserve - 16px strip padding.  (Subtracting the gutter wrapped chips
+    // ~64px early against the web.)
+    let strip_budget = win_w - if ui.get_sidebar_open() && win_w > 900.0 { 264.0 } else { 0.0 } - 26.0;
     match view {
         0 => {
             let cursor = state.borrow().cursor;
             let days = vec![cursor];
-            let content = build_day_columns(&events, &visible, &days);
+            let content = build_day_columns(&events, &hidden, &days, strip_budget);
             let now_min = minutes_since_midnight(Utc::now()) as i32;
             ui.set_now_min(now_min);
             let columns: Vec<TimelineColumn> = days
@@ -731,15 +848,14 @@ fn refresh_all(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
                 })
                 .collect();
             ui.set_day_columns(ModelRc::new(VecModel::from(columns)));
+            ui.set_allday_strip_height(content.allday_height.into());
             ui.set_all_day(ModelRc::new(VecModel::from(content.all_day)));
-            let count = cal_store::list_events(&state.borrow().db).unwrap_or_default().len();
-            ui.set_event_count(count as i32);
         }
         1 => {
             let cursor = state.borrow().cursor;
             let start = week_start_of(cursor);
             let days: Vec<NaiveDate> = (0..7).map(|i| start + Duration::days(i)).collect();
-            let content = build_day_columns(&events, &visible, &days);
+            let content = build_day_columns(&events, &hidden, &days, strip_budget);
             let now_min = minutes_since_midnight(Utc::now()) as i32;
             ui.set_now_min(now_min);
             let columns: Vec<TimelineColumn> = days
@@ -756,32 +872,29 @@ fn refresh_all(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
                 })
                 .collect();
             ui.set_week_columns(ModelRc::new(VecModel::from(columns)));
+            ui.set_allday_strip_height(content.allday_height.into());
             ui.set_all_day(ModelRc::new(VecModel::from(content.all_day)));
-            let count = cal_store::list_events(&state.borrow().db).unwrap_or_default().len();
-            ui.set_event_count(count as i32);
         }
         2 => {
             let cursor = state.borrow().cursor;
             let first = cursor.with_day(1).unwrap();
             let grid_start = week_start_of(first);
-            let grid = month_grid(&events, &visible, grid_start, cursor, today);
+            let grid = month_grid(&events, &hidden, grid_start, cursor, today);
             ui.set_month_cells(ModelRc::new(VecModel::from(grid.cells)));
-            let count = events.len();
-            ui.set_event_count(count as i32);
         }
         _ => {
             let cursor = state.borrow().cursor;
             let year = cursor.year();
-            let grid = year_grid(&events, &visible, year, today);
+            let grid = year_grid(&events, &hidden, year, today);
             ui.set_year_months(ModelRc::new(VecModel::from(grid.months)));
             ui.set_current_month(if today.year() == year { today.month() as i32 - 1 } else { -1 });
-            ui.set_event_count(events.len() as i32);
         }
     }
 }
 
 // ---------- seed data ----------
 
+#[allow(dead_code)]
 fn seed_if_empty(state: &Rc<RefCell<AppState>>) {
     let needs_seed = {
         let s = state.borrow();
@@ -845,11 +958,11 @@ fn seed_if_empty(state: &Rc<RefCell<AppState>>) {
 fn due_reminders(state: &Rc<RefCell<AppState>>) -> Vec<(Uuid, DateTime<Utc>, ReminderKind, String)> {
     let s = state.borrow();
     let events = cal_store::list_events(&s.db).unwrap_or_default();
-    let visible = visible_calendar_ids(&s);
+    let hidden = hidden_calendar_ids(&s);
     let now = Utc::now();
     let window_start = now - Duration::seconds(75);
     let window_end = now + Duration::seconds(5);
-    let occs = occurrences_in_range(&events, &visible, window_start, window_end + Duration::days(1));
+    let occs = occurrences_in_range(&events, &hidden, window_start, window_end + Duration::days(1));
     let mut out = Vec::new();
     for (ev, occ) in occs {
         if ev.reminders.is_empty() {
@@ -888,10 +1001,16 @@ fn parse_modal_date(s: &str) -> Option<NaiveDate> {
 }
 
 fn parse_hm(s: &str) -> Option<i64> {
+    // The web's <input type=time> constrains the range; the native field is
+    // free text, so validate here (25:70 used to roll into the next day).
     let mut it = s.split(':');
     let h: i64 = it.next()?.trim().parse().ok()?;
     let m: i64 = it.next()?.trim().parse().ok()?;
-    Some(h * 60 + m)
+    if (0..=23).contains(&h) && (0..=59).contains(&m) {
+        Some(h * 60 + m)
+    } else {
+        None
+    }
 }
 
 fn open_event_dialog(
@@ -952,14 +1071,25 @@ fn open_event_dialog(
                 .iter()
                 .map(|hex| EventColor {
                     color: parse_hex(hex),
-                    on: ev.color.as_deref().map(|c| c.eq_ignore_ascii_case(hex)).unwrap_or(false),
+                    // Web .on is strict === (calendar.html:747-748): an
+                    // uppercase "#AECBFA" matches no swatch, preserved.  A
+                    // null/"" colour falls through `e.color || CHOICES[0]`
+                    // (calendar.html:774), so the first swatch rings.
+                    on: match ev.color.as_deref() {
+                        None | Some("") => *hex == EVENT_COLORS[0],
+                        Some(c) => c == *hex,
+                    },
                 })
                 .collect();
             ui.set_dialog_colors(ModelRc::new(VecModel::from(colors)));
-            let cal_idx = ev
-                .calendar_id
-                .and_then(|cid| calendars.iter().position(|c| c.id == cid))
-                .unwrap_or(0) as i32;
+            // Web: evCalendar.value = e.calendar_id || calendars[0].id
+            // (calendar.html:771) - a DANGLING id sets the select to "" and
+            // saving sends "" which the server stores as null, while a null
+            // id falls through to calendars[0].  Sentinel -1 = dangling.
+            let cal_idx = match ev.calendar_id {
+                None => 0,
+                Some(cid) => calendars.iter().position(|c| c.id == cid).map(|p| p as i32).unwrap_or(-1),
+            };
             ui.set_dialog_calendar(cal_idx);
         }
         None => {
@@ -973,7 +1103,7 @@ fn open_event_dialog(
                 .map(|(label, kind)| ReminderOption {
                     label: to_shared(label),
                     minutes: kind.minutes_before() as i32,
-                    on: *kind == ReminderKind::FifteenMinutes,
+                    on: false,
                 })
                 .collect();
             ui.set_dialog_reminders(ModelRc::new(VecModel::from(reminders)));
@@ -1038,6 +1168,11 @@ pub fn run() -> anyhow::Result<()> {
 
 pub fn run_ui() -> anyhow::Result<()> {
     let ui = MainWindow::new()?;
+    #[cfg(target_os = "windows")]
+    let ui_font = "Segoe UI";
+    #[cfg(not(target_os = "windows"))]
+    let ui_font = "Noto Sans";
+    ui.set_ui_font_family(ui_font.into());
 
     let dir = data_dir();
     std::fs::create_dir_all(&dir)?;
@@ -1055,11 +1190,19 @@ pub fn run_ui() -> anyhow::Result<()> {
         editing_start: None,
         editing_end: None,
         fired_reminders: std::collections::HashSet::new(),
+        loaded_events: Vec::new(),
+        loaded_upcoming: Vec::new(),
+        last_repack_w: 0.0,
     };
     ui.set_dark(state.dark);
     state.calendars = cal_store::list_calendars(&state.db).unwrap_or_default();
     let state = Rc::new(RefCell::new(state));
-    seed_if_empty(&state);
+    load_all_state(&state);
+    // No seed data: a fresh boot on the web is an empty calendar
+    // (loadAll over an empty DB, calendar.html:354-364).  The native used
+    // to create Personal/Work + four sample events on first launch - a
+    // first screen the web never paints.  (seed_if_empty retained below
+    // only as documentation of what was removed; it is no longer called.)
     refresh_all(&state, &ui);
 
     // ---------- chrome callbacks ----------
@@ -1116,8 +1259,28 @@ pub fn run_ui() -> anyhow::Result<()> {
     }
     {
         let ui2 = ui.clone_strong();
+        let st = state.clone();
         ui.on_toggle_sidebar(move || {
             ui2.set_sidebar_open(!ui2.get_sidebar_open());
+            // Repack the week all-day strip for the new content width
+            // (flex-wrap follows the live pane width in the web).
+            refresh_all(&st, &ui2);
+        });
+    }
+    {
+        let ui2 = ui.clone_strong();
+        let st = state.clone();
+        ui.on_window_resized(move || {
+            // Repack only on meaningful width changes - Slint's changed-width
+            // fires per pixel during a drag-resize, and a full refresh per
+            // pixel is jank (the web repacks in the same frame via flex).
+            let win_w = ui2.window().size().width as f32 / ui2.window().scale_factor().max(0.1);
+            let mut s = st.borrow_mut();
+            if (win_w - s.last_repack_w).abs() > 8.0 {
+                s.last_repack_w = win_w;
+                drop(s);
+                refresh_all(&st, &ui2);
+            }
         });
     }
     {
@@ -1141,15 +1304,22 @@ pub fn run_ui() -> anyhow::Result<()> {
     // can too.
     {
         let ui2 = ui.clone_strong();
+        let st = state.clone();
         ui.on_sign_in(move || {
             let user = ui2.get_login_username().to_string();
             let pass = ui2.get_login_password().to_string();
-            if pass.trim().is_empty() {
+            // Expressible half of the server check (auth.rs:25): username
+            // must be exactly "admin" post-trim.  Password correctness has
+            // no local verifier (accepted local-only gate design); the web
+            // sends it untrimmed, so only exact-empty fails here.
+            if user.trim() != "admin" || pass.is_empty() {
                 ui2.set_login_error("Invalid credentials".into());
                 return;
             }
             ui2.set_login_error(SharedString::new());
             ui2.set_signed_in(true);
+            load_all_state(&st);
+            refresh_all(&st, &ui2);
             eprintln!("[calendar] sign-in user={} pass_len={} (local-only: no session to end)",
                       user, pass.len());
         });
@@ -1167,9 +1337,10 @@ pub fn run_ui() -> anyhow::Result<()> {
     {
         let ui2 = ui.clone_strong();
         ui.on_logout(move || {
+            // Web showLogin() only toggles display (calendar.html:310-311):
+            // typed password, error text and field state all persist.
             ui2.set_signed_in(false);
-            ui2.set_login_password(SharedString::new());
-            ui2.set_login_error(SharedString::new());
+            ui2.set_login_first_mount(false);
             eprintln!("[calendar] sign-out: back to the login gate (#logoutBtn)");
         });
     }
@@ -1212,6 +1383,13 @@ pub fn run_ui() -> anyhow::Result<()> {
         
         let new_cals = cal_store::list_calendars(&st.borrow().db).unwrap_or_default();
         st.borrow_mut().calendars = new_cals;
+        // Web recomputes upcoming only here (renderSidebar, calendar.html:385)
+        // and at loadAll - navigation alone must not change the list.
+        {
+            let evs = st.borrow().loaded_events.clone();
+            let up = upcoming_events(&evs);
+            st.borrow_mut().loaded_upcoming = up;
+        }
                 refresh_all(&st, &ui2);
             }
         });
@@ -1231,7 +1409,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_event_clicked(move |id| {
             if let Ok(eid) = Uuid::parse_str(&id) {
                 let s = st.borrow();
-                if let Ok(Some(ev)) = cal_store::get_event(&s.db, eid) {
+                if let Some(ev) = s.loaded_events.iter().find(|e| e.id == eid).cloned() {
                     open_event_dialog(&st, &ui2, Some(ev), None);
                 }
             }
@@ -1268,7 +1446,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_chip_clicked(move |id| {
             if let Ok(eid) = Uuid::parse_str(&id) {
                 let s = st.borrow();
-                if let Ok(Some(ev)) = cal_store::get_event(&s.db, eid) {
+                if let Some(ev) = s.loaded_events.iter().find(|e| e.id == eid).cloned() {
                     open_event_dialog(&st, &ui2, Some(ev), None);
                 }
             }
@@ -1280,7 +1458,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_week_event_clicked(move |id, _day| {
             if let Ok(eid) = Uuid::parse_str(&id) {
                 let s = st.borrow();
-                if let Ok(Some(ev)) = cal_store::get_event(&s.db, eid) {
+                if let Some(ev) = s.loaded_events.iter().find(|e| e.id == eid).cloned() {
                     open_event_dialog(&st, &ui2, Some(ev), None);
                 }
             }
@@ -1342,6 +1520,8 @@ pub fn run_ui() -> anyhow::Result<()> {
             // Web saveEvent: empty title refocuses and does NOT save/close
             // (calendar.html:790-792).
             if title.trim().is_empty() {
+                let tok = ui2.get_dialog_title_token() + 1;
+                ui2.set_dialog_title_token(tok);
                 return;
             }
             let editing_start = st.borrow().editing_start.unwrap_or_else(Utc::now);
@@ -1349,17 +1529,19 @@ pub fn run_ui() -> anyhow::Result<()> {
             // Web save builds start/end from the DATE/START/END fields
             // (calendar.html:793-795); previously the native saved the
             // untouched editing_start snapshot and ignored field edits.
-            let date = parse_modal_date(&ui2.get_dialog_date().to_string())
-                .unwrap_or_else(|| local_date(editing_start));
-            let start_min = parse_hm(&ui2.get_dialog_start().to_string())
-                .unwrap_or_else(|| minutes_since_midnight(editing_start));
-            let end_min = parse_hm(&ui2.get_dialog_end().to_string())
-                .unwrap_or_else(|| minutes_since_midnight(editing_end));
+            // Web builds the Date before its try block (calendar.html:794-795):
+            // an empty/garbage DATE throws and NOTHING is saved, modal stays.
+            let Some(date) = parse_modal_date(&ui2.get_dialog_date().to_string()) else {
+                return;
+            };
+            // Web defaults for empty time fields (calendar.html:794-795):
+            // `evStart.value || '09:00'`, end '10:00'.  Empty/invalid falls
+            // back to those constants, not the pre-edit snapshot.  An
+            // end <= start span is stored as-is (the web stores it too).
+            let start_min = parse_hm(&ui2.get_dialog_start().to_string()).unwrap_or(9 * 60);
+            let end_min = parse_hm(&ui2.get_dialog_end().to_string()).unwrap_or(10 * 60);
             let start = local_midnight(date) + Duration::minutes(start_min);
-            let mut end = local_midnight(date) + Duration::minutes(end_min);
-            if end <= start {
-                end = start + Duration::minutes(30);
-            }
+            let end = local_midnight(date) + Duration::minutes(end_min);
             let all_day = ui2.get_dialog_all_day();
             let recurrence = match ui2.get_dialog_recurrence() {
                 1 => Some(Recurrence::Daily),
@@ -1381,11 +1563,20 @@ pub fn run_ui() -> anyhow::Result<()> {
                 .iter()
                 .position(|c| c.on)
                 .map(|i| EVENT_COLORS[i].to_string());
-            let calendar_idx = ui2.get_dialog_calendar().max(0) as usize;
-            let calendar_id = st.borrow().calendars.get(calendar_idx).map(|c| c.id);
+            let calendar_id = if ui2.get_dialog_calendar() < 0 {
+                None
+            } else {
+                st.borrow().calendars.get(ui2.get_dialog_calendar() as usize).map(|c| c.id)
+            };
             let location = ui2.get_dialog_location().to_string();
             let notes = ui2.get_dialog_notes().to_string();
+            // Web body (calendar.html:803-804): location `trim() || null`,
+            // notes `trim() || undefined`.  The server only assigns Some
+            // values on PUT, so on EDIT an emptied field keeps the stored
+            // value (clearing LOCATION/NOTES in the web editor resurrects
+            // them on reopen - replicated).  Notes are trimmed before storing.
             let location_opt = if location.trim().is_empty() { None } else { Some(location.trim().to_string()) };
+            let notes_opt = if notes.trim().is_empty() { None } else { Some(notes.trim().to_string()) };
             let final_title = title.trim().to_string();
 
             {
@@ -1397,16 +1588,31 @@ pub fn run_ui() -> anyhow::Result<()> {
                             ev.start = start;
                             ev.end = end;
                             ev.all_day = all_day;
-                            ev.recurrence = recurrence;
-                            ev.reminders = reminders;
-                            // Preserve an off-palette existing colour when no
-                            // swatch is on (web selectedColor = e.color).
-                            if color.is_some() {
-                                ev.color = color;
+                            // Recurrence + reminders preserved on edit (the web
+                            // PUT has no such keys and the server keeps both).
+                            let _ = &reminders;
+                            // selectedColor carry (calendar.html:774,802):
+                            // a non-empty stored colour is sent verbatim;
+                            // null/"" becomes the first palette colour.
+                            match &ev.color {
+                                Some(c) if !c.is_empty() => {
+                                    if let Some(col) = &color {
+                                        if *col != *c {
+                                            ev.color = Some(col.clone());
+                                        }
+                                    }
+                                }
+                                _ => {
+                                    ev.color = Some(color.unwrap_or_else(|| EVENT_COLORS[0].to_string()));
+                                }
                             }
                             ev.calendar_id = calendar_id;
-                            ev.location = location_opt;
-                            ev.notes = notes;
+                            if location_opt.is_some() {
+                                ev.location = location_opt;
+                            }
+                            if let Some(n) = notes_opt.clone() {
+                                ev.notes = n;
+                            }
                             let _ = cal_store::update_event(&s.db, &ev);
                         }
                     }
@@ -1418,12 +1624,13 @@ pub fn run_ui() -> anyhow::Result<()> {
                         ev.color = color;
                         ev.calendar_id = calendar_id;
                         ev.location = location_opt;
-                        ev.notes = notes;
+                        ev.notes = notes_opt.unwrap_or_default();
                         let _ = cal_store::create_event(&s.db, &ev);
                     }
                 }
             }
             ui2.set_show_dialog(false);
+            load_all_state(&st);
             refresh_all(&st, &ui2);
             toast(&ui2, "Event saved");
         });
@@ -1441,6 +1648,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             st.borrow_mut().editing_id = None;
             ui2.set_show_delete(false);
             ui2.set_show_dialog(false);
+            load_all_state(&st);
             refresh_all(&st, &ui2);
             toast(&ui2, "Event deleted");
         });
@@ -1457,6 +1665,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             st.borrow_mut().editing_id = None;
             ui2.set_show_delete(false);
             ui2.set_show_dialog(false);
+            load_all_state(&st);
             refresh_all(&st, &ui2);
             toast(&ui2, "Event deleted");
         });

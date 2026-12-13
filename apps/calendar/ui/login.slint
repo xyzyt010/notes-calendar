@@ -41,11 +41,14 @@ export component LoginOverlay inherits Rectangle {
     callback sign-in();
     callback forgot();
     callback pass-changed();
+    // Web autofocus applies at initial parse only; re-lock mounts show no
+    // focused field (showLogin makes no focus call).
+    in property <bool> autofocus: true;
 
     // Web `<input id="username" autofocus>`: the deployed app focuses the
     // username field the moment the gate mounts, so its 1px ring is the accent
     // colour from the very first frame.
-    init => { userInput.focus(); }
+    init => { if root.autofocus { userInput.focus(); } }
 
     width: 100%;
     height: 100%;
@@ -121,6 +124,10 @@ export component LoginOverlay inherits Rectangle {
                         height: 33px;
                         vertical-alignment: center;
                     }
+                    // web p { margin: 6px 0 24px } - 6px ABOVE the subtitle,
+                    // 24px below.  (Both spacers used to sit below it: total
+                    // card height was right but the subtitle ink sat 6px high.)
+                    Rectangle { height: 6px; }
                     Text {
                         text: "Sign in to your private calendar";
                         font-size: 13px;
@@ -129,11 +136,6 @@ export component LoginOverlay inherits Rectangle {
                         height: 18px;
                         vertical-alignment: center;
                     }
-                    // web p { margin: 6px 0 24px } - the 6px above is the top
-                    // margin and this is the bottom one.  Without them the card
-                    // measured 472 device px tall against the deployed app's
-                    // 509, and the whole gate sat 18 device px high.
-                    Rectangle { height: 6px; }
                     Rectangle { height: 24px; }
 
                     // username
@@ -182,7 +184,7 @@ export component LoginOverlay inherits Rectangle {
                                 height: 100%;
                                 text: "Username";
                                 font-size: 14.5px;
-                                color: Theme.text-faint;
+                                color: Theme.placeholder;
                                 vertical-alignment: center;
                             }
                     }
@@ -234,7 +236,7 @@ export component LoginOverlay inherits Rectangle {
                             height: 100%;
                             text: "Password";
                             font-size: 14.5px;
-                            color: Theme.text-faint;
+                            color: Theme.placeholder;
                             vertical-alignment: center;
                         }
                     }

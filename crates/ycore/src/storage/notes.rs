@@ -1,7 +1,7 @@
 //! Notes storage: FTS5-backed full-text search, folders, tags, pinning.
 
 use crate::crypto::{decrypt_bytes, decrypt_text, encrypt_bytes, encrypt_text, VaultKey};
-use crate::model::{Folder, Note, NoteImage, NoteImageMeta, NoteSummary, NotesSort};
+use crate::model::{strip_md_web, truncate_preview, Folder, Note, NoteImage, NoteImageMeta, NoteSummary, NotesSort};
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
@@ -226,6 +226,17 @@ pub fn update_note(conn: &Connection, note: &Note) -> rusqlite::Result<()> {
 }
 
 pub fn update_note_with_key(conn: &Connection, note: &Note, key: Option<&VaultKey>) -> rusqlite::Result<()> {
+    update_note_with_key_inner(conn, note, key, false)
+}
+
+/// Like update_note_with_key but writes the note's own updated_at instead of
+/// stamping now() - the webexact editor path (the web's cached updated_at
+/// never changes during a session, so grid order is stable while editing).
+pub fn update_note_with_key_keep_ts(conn: &Connection, note: &Note, key: Option<&VaultKey>) -> rusqlite::Result<()> {
+    update_note_with_key_inner(conn, note, key, true)
+}
+
+fn update_note_with_key_inner(conn: &Connection, note: &Note, key: Option<&VaultKey>, keep_ts: bool) -> rusqlite::Result<()> {
     let encoded = encode_note(note, key)?;
     conn.execute(
         "UPDATE notes SET title=?, body=?, folder_id=?, tags=?, pinned=?, favorite=?, color=?, archived=?, trashed=?, encrypted=?, sort_order=?, updated_at=? WHERE id=?",
@@ -241,7 +252,7 @@ pub fn update_note_with_key(conn: &Connection, note: &Note, key: Option<&VaultKe
             encoded.trashed as i64,
             encoded.encrypted as i64,
             encoded.sort_order,
-            Utc::now().to_rfc3339(),
+            if keep_ts { encoded.updated_at.to_rfc3339() } else { Utc::now().to_rfc3339() },
             uuid_to_str(encoded.id),
         ],
     )?;
@@ -391,6 +402,11 @@ pub struct ListFilter<'a> {
     pub tag: Option<&'a str>,
     pub archived: bool,
     pub trashed: bool,
+    /// Pinned/Favorites/Trash views impose NO archived/trashed constraint in
+    /// the web (notes.html:301-305 filters only on the named flag).  These
+    /// drop the corresponding always-on clause the other views rely on.
+    pub archived_any: bool,
+    pub trashed_any: bool,
     pub favorites_only: bool,
     pub query: Option<&'a str>,
     /// Web search semantics (notes.html:311): ONE case-insensitive substring
@@ -407,6 +423,8 @@ impl Default for ListFilter<'_> {
             tag: None,
             archived: false,
             trashed: false,
+            archived_any: false,
+            trashed_any: false,
             favorites_only: false,
             query: None,
             plain_substring: false,
@@ -424,8 +442,13 @@ pub fn list_notes(conn: &Connection, f: &ListFilter) -> rusqlite::Result<Vec<Not
 /// List note summaries with an optional vault key. Encrypted notes are skipped
 /// when no key is supplied.
 pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&VaultKey>) -> rusqlite::Result<Vec<NoteSummary>> {
-    let mut sql = format!("SELECT {NOTE_COLS} FROM notes WHERE trashed={} AND archived={}",
-        f.trashed as i64, f.archived as i64);
+    let mut sql = format!("SELECT {NOTE_COLS} FROM notes WHERE 1=1");
+    if !f.trashed_any {
+        sql.push_str(&format!(" AND trashed={}", f.trashed as i64));
+    }
+    if !f.archived_any {
+        sql.push_str(&format!(" AND archived={}", f.archived as i64));
+    }
     let mut p: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
     if let Some(fid) = f.folder_id {
         sql.push_str(" AND folder_id=?");
@@ -442,12 +465,8 @@ pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&Vault
         sql.push_str(" AND favorite=1");
     }
     if let Some(q) = f.query {
-        if !decrypt_filter {
-            if f.plain_substring {
-                sql.push_str(" AND (title LIKE '%' || ? || '%' OR body LIKE '%' || ? || '%')");
-                p.push(Box::new(q.to_string()));
-                p.push(Box::new(q.to_string()));
-            } else if let Some(fq) = fts_query(q) {
+        if !decrypt_filter && !f.plain_substring {
+            if let Some(fq) = fts_query(q) {
                 sql.push_str(" AND rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)");
                 p.push(Box::new(fq));
             } else {
@@ -474,16 +493,27 @@ pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&Vault
             Ok(None) => continue,
             Err(_) => continue, // wrong key or corrupt note: not visible in this session
         };
+        if f.plain_substring {
+            // Post-filter over the DECODED note: the web matches ONE literal
+            // case-insensitive substring over title+' '+stripMd(body)
+            // (notes.html:309-312) - SQL LIKE over the raw body matched
+            // markdown syntax the web strips, treated %/_ as wildcards and
+            // folded only ASCII case.
+            if let Some(q) = f.query {
+                // Server preview semantics (model.rs truncate_preview): cut
+                // at 4096 chars backing off to the last whitespace + ellipsis.
+                let preview = truncate_preview(&note.body, 4096);
+                let hay = format!("{} {}", note.title, strip_md_web(&preview)).to_lowercase();
+                if !hay.contains(&q.to_lowercase()) { continue; }
+            }
+        }
         if decrypt_filter {
             let hay = format!("{}\n{}\n{}", note.title, note.body, note.tags.join("\n")).to_lowercase();
             if let Some(tag) = f.tag {
                 if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) { continue; }
             }
             if let Some(q) = f.query {
-                if f.plain_substring {
-                    let needle = q.to_lowercase();
-                    if !format!("{} {}", note.title, note.body).to_lowercase().contains(&needle) { continue; }
-                } else {
+                if !f.plain_substring {
                     let terms: Vec<String> = q.split_whitespace().map(|t| t.to_lowercase()).filter(|t| !t.is_empty()).collect();
                     if !terms.is_empty() && !terms.iter().all(|t| hay.contains(t)) { continue; }
                 }

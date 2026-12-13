@@ -75,6 +75,8 @@ async fn list_notes(
         tag: q.tag.as_deref(),
         archived: q.archived.unwrap_or(false),
         trashed: q.trashed.unwrap_or(false),
+        archived_any: false,
+        trashed_any: false,
         favorites_only: q.favorites.unwrap_or(false),
         query: q.q.as_deref().filter(|s| !s.is_empty()),
         plain_substring: false,

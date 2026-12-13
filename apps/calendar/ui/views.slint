@@ -9,6 +9,9 @@ import {
 export component TimelineView inherits Rectangle {
     in property <[TimelineColumn]> columns: [];
     in property <[MonthChip]> all-day: [];
+    // Week strip height from Rust packing (flex-wrap): 36px for one row,
+    // +32px per extra row of all-day chips.
+    in property <length> allday-height: 36px;
     in property <bool> week-mode: false;
     in property <int> now-min: 0;
 
@@ -98,7 +101,7 @@ export component TimelineView inherits Rectangle {
         // ===== Scrollable timeline =====
         scroll := Flickable {
             content-width: self.width;
-            content-height: root.week-mode ? (36px + 4992px) : 1248px;
+            content-height: root.week-mode ? (root.allday-height + 4992px) : 1248px;
 
             VerticalLayout {
                 // ===== All-day strip (week: horizontal bar at the grid top) =====
@@ -108,28 +111,27 @@ export component TimelineView inherits Rectangle {
                 // padding, hover brightness(1.15) (calendar.html:101).
                 if root.week-mode:
                     Rectangle {
-                        height: 36px;
+                        height: root.allday-height;
                         Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            padding-top: 5px;
-                            padding-bottom: 5px;
-                            spacing: 6px;
-                            Text { text: "ALL DAY"; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: Theme.text-faint; vertical-alignment: center; }
-                            for chipItem in root.all-day:
-                                chipTouch := TouchArea {
-                                    width: chipText.preferred-width + 12px;
-                                    height: 26px;
-                                    mouse-cursor: pointer;
-                                    clicked => { root.event-clicked(chipItem.id, 0); }
-                                    Rectangle {
-                                        border-radius: 4px;
-                                        background: chipTouch.has-hover ? chipItem.hover-color : chipItem.color;
-                                        chipText := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
-                                    }
+                        // flex-wrap:wrap (calendar.html:130): Slint layouts cannot
+                        // wrap, so Rust pre-packs chips into rows (strip-x/y on
+                        // the model, estimated widths) and positions them here.
+                        // The ALL DAY label is the first flex item on row one.
+                        Text { x: 8px; y: 5px; height: 26px; text: "ALL DAY"; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: Theme.text-faint; vertical-alignment: center; }
+                        for chipItem in root.all-day:
+                            chipTouch := TouchArea {
+                                x: 8px + chipItem.strip-x;
+                                y: 5px + chipItem.strip-y;
+                                width: chipText.preferred-width + 12px;
+                                height: 26px;
+                                mouse-cursor: pointer;
+                                clicked => { root.event-clicked(chipItem.id, 0); }
+                                Rectangle {
+                                    border-radius: 4px;
+                                    background: chipTouch.has-hover ? chipItem.hover-color : chipItem.color;
+                                    chipText := Text { x: 6px; width: parent.width - 12px; height: 100%; text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
                                 }
-                        }
+                            }
                     }
 
                 // Body: gutter + day columns
@@ -243,8 +245,11 @@ export component TimelineView inherits Rectangle {
                                 clicked => { if !Theme.web-exact { root.slot-clicked(i, Math.floor(self.mouse-y / root.ppm / 30) * 30); } }
                             }
 
-                            // Left separator
-                            Rectangle { x: 0; width: 1px; height: 100%; background: Theme.border; }
+                            // Left separator - NOT on column 0: the gutter's own
+                            // right border is already that line (web draws one
+                            // 1px rule there, the native drew two side by side).
+                            if i != 0:
+                                Rectangle { x: 0; width: 1px; height: 100%; background: Theme.border; }
 
                             // Event blocks
                             // calendar.html:641-658 - every timed event of the
@@ -305,13 +310,16 @@ export component TimelineView inherits Rectangle {
                                             // does.  The native hid it behind a
                                             // 44-minute test, so a 30-minute
                                             // block lost a line the web keeps.
+                                            // The web's title div WRAPS inside the
+                                            // block (overflow:hidden clips it): long
+                                            // titles take a second line and push the
+                                            // time line out, they do not elide.
                                             Text {
                                                 text: block.title;
                                                 font-size: root.blk-title-size;
                                                 font-weight: 600;
                                                 color: blockTouch.has-hover && root.week-mode ? block.hover-text : #101418;
-                                                wrap: no-wrap;
-                                                overflow: elide;
+                                                wrap: word-wrap;
                                             }
                                             Text {
                                                 text: block.time-label;
@@ -357,7 +365,10 @@ export component TimelineView inherits Rectangle {
     // way Chrome sizes it: thumb = viewport^2 / content.
     Rectangle {
         x: root.width - 10px;
-        y: scroll.content-y * scroll.height / scroll.content-height;
+        // content-y goes NEGATIVE when scrolled: negate + clamp like every
+        // other thumb (editor/sidebar/dialog) or it slides up off-track.
+        y: max(0px, min(scroll.height - self.height,
+            -scroll.content-y * scroll.height / scroll.content-height));
         width: 10px;
         height: scroll.height * scroll.height / scroll.content-height;
         border-radius: 5px;
@@ -419,6 +430,9 @@ export component MonthView inherits Rectangle {
                     row: Math.floor(i / 7);
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
+                    // Web .day-cell { overflow:hidden } - chip content never
+                    // paints over the cell border or the row below.
+                    clip: true;
                     // Web .day-cell: NO background in the resting state - the month grid is the
                     // page background with 1px right/bottom rules between cells,
                     // so an empty month reads as a bare 7x6 lattice.  Only three
@@ -482,10 +496,12 @@ export component MonthView inherits Rectangle {
                                 Rectangle {
                                     border-radius: 4px;
                                     background: chipTouch.has-hover ? chipItem.hover-color : chipItem.color;
+                                    // .chip padding 2px 6px: text measures chip-width-12
+                                    // (was width:100% from x=6, eliding 6px late).
                                     HorizontalLayout {
                                         x: 6px; y: 0; width: 100%; height: 100%;
                                         spacing: 4px;
-                                        Text { text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                                        Text { text: chipItem.title; font-size: 10px; font-weight: 600; color: #101418; vertical-alignment: center; overflow: elide; wrap: no-wrap; width: parent.width - 12px; }
                                     }
                                 }
                             }

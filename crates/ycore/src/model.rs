@@ -128,7 +128,7 @@ impl From<&Note> for NoteSummary {
 
 /// Cut a string to at most `max_chars` characters, backing off to the last
 /// word boundary so the result never ends mid-word; appends an ellipsis.
-fn truncate_preview(s: &str, max_chars: usize) -> String {
+pub fn truncate_preview(s: &str, max_chars: usize) -> String {
     if s.chars().count() <= max_chars {
         return s.to_string();
     }

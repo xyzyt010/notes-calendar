@@ -28,7 +28,7 @@ export component EditorPane inherits Rectangle {
     in-out property <bool> editor-pinned: false;
     in-out property <bool> editor-favorite: false;
     in-out property <int> word-count: 0;
-    in-out property <int> save-state: 0;          // 0 idle · 1 saving · 2 saved
+    in-out property <int> save-state: 0;          // 0 idle · 1 saving · 2 saved · 3 error
     in-out property <string> edited-label: "";
     in-out property <int> current-color-index: 0;
     in-out property <[NoteImageData]> current-images: [];
@@ -40,6 +40,17 @@ export component EditorPane inherits Rectangle {
     in-out property <bool> find-open: false;
     // Web #newNoteBtn focuses #editorTitle after creating (notes.html:603).
     in-out property <int> title-focus-token: 0;
+    // Only the instance actually on screen may take title focus: the native
+    // layouts' modal editor instance also receives the token binding and
+    // would win the focus race invisibly (measured widths 560 vs 564.8).
+    in property <bool> focus-owner: false;
+    // Tag-row packing (web flex-wrap:wrap - Slint layouts cannot wrap, so
+    // Rust precomputes chip positions with estimated widths).
+    in property <[length]> tag-pos-x: [];
+    in property <[length]> tag-pos-y: [];
+    in property <length> tag-add-x: 0px;
+    in property <length> tag-add-y: 7px;
+    in property <length> tag-area-height: 36px;
     private property <bool> copy-flash: false;
     // Web copy feedback: the copy button stays accent for 900ms.
     copyTimer := Timer {
@@ -93,6 +104,15 @@ export component EditorPane inherits Rectangle {
     callback open-link();
     callback link-clicked(string);
     callback find-changed();
+    // Document shortcuts (Ctrl+N/K) must also fire while typing in the
+    // title/body fields: Slint's TextInput CONSUMES ctrl+n/ctrl+k (cursor
+    // motion) instead of rejecting them to the FocusScope ancestor, so the
+    // fields forward them explicitly (measured: Ctrl+N in the title did
+    // nothing while the same keys worked from the search pill).
+    callback new-note-requested();
+    callback search-focus-requested();
+    callback tag-focus-lost();
+    in property <int> tag-added-token: 0;
     callback find-next();
     callback find-previous();
     callback close-find();
@@ -107,17 +127,65 @@ export component EditorPane inherits Rectangle {
         bodyInput.set-selection-offsets(root.find-selection-offset, root.find-selection-offset + root.find-selection-length);
     }
 
-    changed title-focus-token => { titleInput.focus(); }
+    // The token's changed callback alone misses the new-note race: the pane
+    // is created BY the new note (has-note false->true), so the already-bumped
+    // token arrives as its initial binding value and changed never fires.
+    // Sync a seen-token in init as well (only for token > 0, so opening an
+    // existing note by click does not grab focus - the web doesn't either).
+    private property <int> seen-focus-token: -1;
+    // Deferred like the find bar's focus (findFocusTimer): focus() called
+    // synchronously during creation/changed is silently dropped before the
+    // element is attached (measured: token changed + init both fired, the
+    // title never took focus, TITLEKEY never printed).
+    focusTimer := Timer {
+        interval: 170ms;
+        running: false;
+        // Width guard: several EditorPane instances can exist across layout
+        // branches (startup churn creates/destroys them); only the laid-out
+        // one may take focus - a collapsed instance's focus() call steals it
+        // invisibly (measured: token changed fired in 2-3 instances, the
+        // visible title never received keys).
+        triggered => { focusTimer.running = false; if root.focus-owner && root.width > 100px { titleInput.focus(); root.title-focus-token = 0; } }
+    }
+    init => {
+        if root.title-focus-token > 0 && root.title-focus-token != root.seen-focus-token {
+            root.seen-focus-token = root.title-focus-token;
+            focusTimer.running = true;
+        }
+    }
+    changed title-focus-token => {
+        // Single-use: consumed (reset to 0) by whichever path focuses, so a
+        // later card-click recreation can't refire a stale token.
+        if root.title-focus-token > 0 {
+            root.seen-focus-token = root.title-focus-token;
+            // Already-laid-out pane (the common re-new case): focus synchronously
+            // like the web (notes.html:603); the timer path is only for the
+            // creation race where the element isn't attached yet.
+            if root.focus-owner && root.width > 100px { titleInput.focus(); root.title-focus-token = 0; } else { focusTimer.running = true; }
+        }
+    }
+    private property <int> seen-tag-token: -1;
+    // Successful tag add/remove rebuilds the web's tag row, destroying the
+    // input and its focus (notes.html:508-530) - the owner blurs to the
+    // scope to match.  Seen-guarded like the title token so a recreated
+    // pane mounting with token>0 does not fire spuriously.
+    changed tag-added-token => {
+        if root.tag-added-token > 0 && root.tag-added-token != root.seen-tag-token {
+            root.seen-tag-token = root.tag-added-token;
+            root.tag-focus-lost();
+        }
+    }
 
     changed find-open => {
         // The find bar animates 0 -> 38px (150ms); focus() during the
         // collapsed frame silently fails, so re-focus after the animation.
-        if root.find-open { findFocusTimer.restart(); } else { bodyInput.focus(); }
+        if root.find-open { findFocusTimer.running = true; } else { bodyInput.focus(); }
     }
 
     findFocusTimer := Timer {
         interval: 170ms;
-        triggered => { if root.find-open { findInput.focus(); } }
+        running: false;
+        triggered => { findFocusTimer.running = false; if root.find-open { findInput.focus(); } }
     }
 
     body-cursor-position: bodyInput.cursor-position_byte-offset;
@@ -163,59 +231,13 @@ export component EditorPane inherits Rectangle {
                             WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
                     }
                 }
-                // .editor-body's 20px top padding before the title box.
-                Rectangle { height: 20px; }
+                // .editor-body's 20px top padding now lives on bodyArea
+                // (the title moved inside the scroll area, as in the web
+                // where title+tags+textarea all scroll together).
+                Rectangle { height: Theme.web-exact ? 0px : 20px; }
 
-            HorizontalLayout {
-                height: Theme.web-exact ? 47px : 36px;
-                spacing: Theme.web-exact ? 0px : 6px;
-                // The web's title sits inside .editor-body's 26px side padding.
-                padding-left: Theme.web-exact ? 26px : 0px;
-                padding-right: Theme.web-exact ? 26px : 0px;
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 100%;
-                    titleInput := TextInput {
-                        // Web #editorTitle padding 6px 0 4px puts its ink ~2px
-                        // lower than a centred 47px Slint box does.
-                        y: Theme.web-exact ? 2px : 0px;
-                        width: 100%;
-                        height: parent.height - (Theme.web-exact ? 2px : 0px);
-                        single-line: true;
-                        font-size: 27px;
-                        font-weight: 600;
-                        // Web .editor-title letter-spacing: -0.3px.
-                        letter-spacing: Theme.web-exact ? -0.3px : 0px;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                        selection-background-color: Theme.selection-bg;
-                        selection-foreground-color: Theme.text;
-                        text <=> root.editor-title;
-                        edited => { root.content-changed(); }
-                    }
-                    if root.editor-title == "":
-                        // Web #editorTitle is 27px/600 and its ::placeholder
-                        // inherits that with --text-faint (notes.html:90-91);
-                        // mirror the input's y/height so the overlay sits on it.
-                        Text { y: Theme.web-exact ? 2px : 0px; width: 100%; height: parent.height - (Theme.web-exact ? 2px : 0px); vertical-alignment: center; text: "Title"; font-size: Theme.web-exact ? 27px : 20px; font-weight: Theme.web-exact ? 600 : 500; color: Theme.web-exact ? Theme.text-faint : Theme.placeholder; wrap: no-wrap; }
-                }
-                // In web-exact these six buttons live in .editor-head above.
-                IconButton {
-                    visible: !Theme.web-exact;
-                    size: 36px;
-                    clicked => { root.toggle-pin(); }
-                    WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
-                }
-                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-favorite(); }
-                    WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
-            }
 
-            // Web: no rule between #editorTitle and #tagRow.
-            if !Theme.web-exact: Rectangle { height: 1px; width: 100%; background: Theme.border; }
+
             Rectangle {
                     height: root.find-open ? 38px : 0px;
                     opacity: root.find-open ? 1.0 : 0.0;
@@ -239,6 +261,8 @@ export component EditorPane inherits Rectangle {
                             selection-background-color: Theme.selection-bg;
                             edited => { root.find-changed(); }
                             key-pressed(event) => {
+                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
                                 if event.text == "\n" {
                                     if event.modifiers.shift { root.find-previous(); } else { root.find-next(); }
                                     return accept;
@@ -307,110 +331,144 @@ export component EditorPane inherits Rectangle {
                     x: Theme.web-exact ? -5px : 0px;
                     y: 0;
                     width: parent.width;
-                    // Web .editor-body padding: 20px 26px.
+                    // Web .editor-body padding: 20px 26px (all sides).
+                    padding-top: Theme.web-exact ? 20px : 0px;
+                    padding-bottom: Theme.web-exact ? 20px : 0px;
                     padding-left: Theme.web-exact ? 26px : 20px;
                     padding-right: Theme.web-exact ? 26px : 20px;
                     // Web #tagRow and #editorBody are adjacent (no gap); the
                     // 6px comes from #editorBody's own padding-top.
                     spacing: Theme.web-exact ? 0px : 10px;
 
+        // ===== title (inside the scroll area, as in the web: .editor-body
+        // contains title + tag row + textarea and scrolls them together) =====
+            // Title inside the scroll area in ALL layouts (single
+            // titleInput: ids inside `if` blocks are not accessible from
+            // outside in Slint, so a duplicated native pinned copy cannot
+            // be focused - diff-review M3 accepted for native layouts;
+            // webexact, the parity target, matches the web exactly).
+            HorizontalLayout {
+                height: Theme.web-exact ? 47px : 36px;
+                spacing: Theme.web-exact ? 0px : 6px;
+                // The web's title sits inside .editor-body's 26px side padding.
+                padding-left: 0px;
+                padding-right: 0px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 100%;
+                    titleInput := TextInput {
+                        // Web #editorTitle padding 6px 0 4px puts its ink ~2px
+                        // lower than a centred 47px Slint box does.
+                        y: Theme.web-exact ? 2px : 0px;
+                        width: 100%;
+                        height: parent.height - (Theme.web-exact ? 2px : 0px);
+                        single-line: true;
+                        font-size: 27px;
+                        font-weight: 600;
+                        // Web .editor-title letter-spacing: -0.3px.
+                        letter-spacing: Theme.web-exact ? -0.3px : 0px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        selection-background-color: Theme.selection-bg;
+                        selection-foreground-color: Theme.text;
+                        text <=> root.editor-title;
+                        edited => { root.content-changed(); }
+                        key-pressed(event) => {
+                            if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                            if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                            reject
+                        }
+                    }
+                    if root.editor-title == "":
+                        // Web #editorTitle is 27px/600 and its ::placeholder
+                        // inherits that with --text-faint (notes.html:90-91);
+                        // mirror the input's y/height so the overlay sits on it.
+                        Text { y: Theme.web-exact ? 2px : 0px; width: 100%; height: parent.height - (Theme.web-exact ? 2px : 0px); vertical-alignment: center; text: "Title"; font-size: Theme.web-exact ? 27px : 20px; font-weight: Theme.web-exact ? 600 : 500; color: Theme.web-exact ? Theme.text-faint : Theme.placeholder; wrap: no-wrap; }
+                }
+                // In web-exact these six buttons live in .editor-head above.
+                IconButton {
+                    visible: !Theme.web-exact;
+                    size: 36px;
+                    clicked => { root.toggle-pin(); }
+                    WebIconPin { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; }
+                }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-favorite(); }
+                    WebIconStar { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-archive(); } WebIconArchive { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.color-pop-open = !root.color-pop-open; root.find-open = false; } IconDroplet { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.copy-note(); root.copy-flash = true; } IconCopy { stroke-color: root.copy-flash ? Theme.accent : Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+                IconButton { visible: !Theme.web-exact; size: 36px; clicked => { root.toggle-trash(); } WebIconTrash { stroke-color: Theme.icon; preferred-width: 20px; preferred-height: 20px; } }
+            }
+
+            // Web: no rule between #editorTitle and #tagRow.
+            if !Theme.web-exact: Rectangle { height: 1px; width: 100%; background: Theme.border; }
+
+
 
 
         // Web .tag-row: accent chips with X + '+ Add tag' input.
 
-        if root.editor-tags.length > 0 || true:
-
-            HorizontalLayout {
-
-                spacing: 6px;
-
-                // Web #tagRow is exactly 36px tall including its 6px 0 4px
-                // padding (min-height made the box 46 and pushed the body down).
-                height: 36px;
-
-                padding-top: Theme.web-exact ? 6px : 0px;
-
-                padding-bottom: Theme.web-exact ? 4px : 0px;
-
-                for tag in root.editor-tags:
-
-                    Rectangle {
-
-                        height: 26px;
-
-                        border-radius: 8px;
-
-                        background: Theme.accent-soft;
-
-                        HorizontalLayout {
-
-                            padding-left: 8px;
-
-                            padding-right: 8px;
-
-                            spacing: 6px;
-
-                            Text { text: tag; font-size: 11.5px; font-weight: 600; color: Theme.accent; vertical-alignment: center; }
-
-                            // notes.html:514 - the tag chip's X is a 12x12 svg with NO viewBox, so
-                                        // Chrome's viewport clips a 24-unit stroke path to a ~6px corner
-                                        // tick. It is still two 2px hairlines, not the filled Material wedge
-                                        // IconX draws: the native's 14-unit solid cross weighed about 3x the
-                                        // web's ink on every tag of every note.
-                                        IconButton { size: 12px; plain: true; clicked => { root.tag-removed(tag); } WebIconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
-
-                        }
-
-                    }
-
-                // Web span.tag-add is the 90px input's own placeholder, so its
-                // ink starts inside the input (x 690); a sibling Text would sit
-                // 102px to the right of it. Slot both into one box.
+        // Web .tag-row: flex-wrap:wrap, gap 6px, padding 6px 0 4px,
+        // min-height 36px (notes.html:92).  Slint layouts cannot wrap, so
+        // Rust pre-packs chips (tag-pos-x/y, estimated widths) and positions
+        // them absolutely; chip height is content-derived (~24px: 11.5px text
+        // + 4px vertical padding), centred in the row's content box.
+        Rectangle {
+            height: root.tag-area-height;
+            for tag[i] in root.editor-tags:
                 Rectangle {
-
-                    width: 90px;
-
-                    height: 26px;
-
-                    TextInput {
-
-                        width: 100%;
-
-                        height: 100%;
-
-                        single-line: true;
-
-                        text <=> root.new-tag;
-
-                        font-size: 11.5px;
-
-                        font-weight: 600;
-
-                        // Web .tag-add input sets no colour (inherits --text);
-                        // it commits on Enter, comma and space (notes.html:523-528).
-                        color: Theme.web-exact ? Theme.text : Theme.accent;
-
-                        vertical-alignment: center;
-
-                        key-pressed(event) => {
-
-                            if event.text == "\n" || event.text == "," || event.text == " " { root.tag-added(self.text); root.new-tag = ""; return accept; }
-
-                            return reject;
-
-                        }
-
+                    x: root.tag-pos-x[i];
+                    y: root.tag-pos-y[i];
+                    height: 24px;
+                    width: chipText.preferred-width + 34px;
+                    border-radius: 8px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        chipText := Text { text: "#" + tag; font-size: 11.5px; font-weight: 600; color: Theme.accent; vertical-alignment: center; }
+                        // notes.html:514 - the tag chip's X is a 12x12 svg with NO viewBox, so
+                        // Chrome's viewport clips a 24-unit stroke path to a ~6px corner
+                        // tick. It is still two 2px hairlines, not the filled Material wedge
+                        // IconX draws: the native's 14-unit solid cross weighed about 3x the
+                        // web's ink on every tag of every note.
+                        IconButton { size: 12px; plain: true; clicked => { root.tag-removed(tag); } WebIconX { stroke-color: Theme.accent; preferred-width: 12px; preferred-height: 12px; } }
                     }
-
-                    // Web span.tag-add is the input's own placeholder, so the
-                    // text starts at the input's left edge (width: 100% follows
-                    // the "Title" placeholder's pattern; without it Slint
-                    // centres the text inside the slot).
-                    if root.new-tag == "": Text { text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; width: 100%; }
-
                 }
-
+            // Web span.tag-add is the 90px input's own placeholder, so its
+            // ink starts inside the input (x 690); a sibling Text would sit
+            // 102px to the right of it. Slot both into one box.  Input padding
+            // is 4px 2px in the web (notes.html:95): text starts 2px in.
+            Rectangle {
+                x: root.tag-add-x;
+                y: root.tag-add-y;
+                width: 90px;
+                height: 24px;
+                TextInput {
+                    x: 2px;
+                    width: parent.width - 2px;
+                    height: 100%;
+                    single-line: true;
+                    text <=> root.new-tag;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    // Web .tag-add input sets no colour (inherits --text);
+                    // it commits on Enter, comma and space (notes.html:523-528).
+                    color: Theme.web-exact ? Theme.text : Theme.accent;
+                    selection-background-color: Theme.selection-bg;
+                    selection-foreground-color: Theme.text;
+                    vertical-alignment: center;
+                    key-pressed(event) => {
+                        if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                        if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                        if event.text == "\n" || event.text == "," || event.text == " " { root.tag-added(self.text); root.new-tag = ""; return accept; }
+                        return reject;
+                    }
+                }
+                if root.new-tag == "": Text { x: 2px; text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; width: 100%; height: 100%; }
             }
+        }
 
 
 
@@ -478,6 +536,11 @@ export component EditorPane inherits Rectangle {
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-body;
                         edited => { root.content-changed(); }
+                        key-pressed(event) => {
+                            if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                            if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                            reject
+                        }
                     }
                     if root.mode != 0 && !root.checklist-mode:
                         Rectangle {
@@ -565,7 +628,7 @@ export component EditorPane inherits Rectangle {
             // in the native layouts; bodyArea is nudged -5px in web-exact and
             // padded 26px, so its text column starts at 21px.
             if root.editor-body == "" && !root.checklist-mode && root.mode != 2 && (Theme.web-exact || root.current-images.length == 0):
-                Text { x: Theme.web-exact ? 21px : 20px; y: Theme.web-exact ? 42px : 46px; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
+                Text { x: Theme.web-exact ? 21px : 20px; y: Theme.web-exact ? 73px + root.tag-area-height : 10px + root.tag-area-height; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
         // ===== Footer (web .editor-actions) — the web has no action bar =====
@@ -673,7 +736,7 @@ export component EditorPane inherits Rectangle {
 
                 Text {
 
-                    text: root.save-state == 2 ? "Saved" : root.save-state == 1 ? "Saving…" : "";
+                    text: root.save-state == 2 ? "Saved" : root.save-state == 1 ? "Saving…" : root.save-state == 3 ? "Error" : "";
 
                     font-size: 10.5px;
 
@@ -714,7 +777,27 @@ export component EditorPane inherits Rectangle {
             width: 100%;
             height: 100%;
             background: transparent;
-            TouchArea { clicked => { root.color-pop-open = false; } }
+            // Web dismissal is a document listener (notes.html:593): the click
+            // still lands on its target (clicking Pin closes the popover AND
+            // pins).  Reject the pointer events here so the press/release fall
+            // through to the control underneath on the up event that closes.
+            TouchArea {
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.up {
+                        // The droplet itself (pane coords x140..180 y8..48):
+                        // the web toggles it with stopPropagation - handle it
+                        // HERE exactly once instead of close-then-reopen via
+                        // the fall-through.
+                        if (Theme.web-exact && self.mouse-x >= 140px && self.mouse-x < 180px && self.mouse-y >= 8px && self.mouse-y < 48px)
+                            || (!Theme.web-exact && self.mouse-x >= self.width - 140px && self.mouse-x < self.width - 104px && self.mouse-y >= 64px && self.mouse-y < 100px) {
+                            root.color-pop-open = !root.color-pop-open;
+                            return EventResult.accept;
+                        }
+                        root.color-pop-open = false;
+                    }
+                    EventResult.reject
+                }
+            }
             if Theme.web-exact:
                 Rectangle {
                     x: 140px;
@@ -757,7 +840,7 @@ export component EditorPane inherits Rectangle {
                                     // Web .sw.on { border-color:var(--text) };
                                     // every other swatch keeps a transparent ring.
                                     border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                    animate width, height, x, y, border-radius, border-width { duration: 120ms; }
+                                    animate width, height, x, y, border-radius, border-width { duration: 120ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                                 }
                             }
                     }
@@ -799,7 +882,7 @@ export component EditorPane inherits Rectangle {
                                         background: idx == 0 ? Theme.card-bg : Theme.note-color(idx);
                                         border-width: swTa2.has-hover ? 1.725px : 1.5px;
                                         border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; }
+                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                                     }
                                 }
                         }
@@ -821,7 +904,7 @@ export component EditorPane inherits Rectangle {
                                         background: Theme.note-color(idx);
                                         border-width: swTa3.has-hover ? 1.725px : 1.5px;
                                         border-color: root.current-color-index == idx ? Theme.text : transparent;
-                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; }
+                                        animate width, height, x, y, border-radius, border-width { duration: 120ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                                     }
                                 }
                         }

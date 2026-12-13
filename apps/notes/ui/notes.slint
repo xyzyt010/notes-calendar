@@ -186,6 +186,11 @@ export component MainWindow inherits Window {
     in-out property <int> editor-body-cursor-position: 0;
     in-out property <length> editor-body-height: 110px;
     in-out property <[string]> editor-tags: [];
+    in-out property <[length]> tag-pos-x: [];
+    in-out property <[length]> tag-pos-y: [];
+    in-out property <length> tag-add-x: 0px;
+    in-out property <length> tag-add-y: 7px;
+    in-out property <length> tag-area-height: 36px;
     in-out property <bool> editor-pinned: false;
     in-out property <bool> editor-favorite: false;
     in-out property <int> word-count: 0;
@@ -233,6 +238,8 @@ export component MainWindow inherits Window {
     // App-lock login gate (web #login parity). app-locked is true when an app
     // lock password is configured and has not been entered yet this session.
     in-out property <bool> app-locked: false;
+    in-out property <bool> login-first-mount: true;
+    in-out property <int> tag-added-token: 0;
     in-out property <string> app-login-user: "admin";
     in-out property <string> app-login-pass: "";
     // The login card's password caret is placed by measuring this mask's width;
@@ -534,25 +541,52 @@ export component MainWindow inherits Window {
         triggered => { root.graph-tick(); }
     }
 
+    // When a gate (app-lock login / vault unlock) closes, its focused field is
+    // destroyed with it and keyboard focus falls to nothing: Ctrl+N/Ctrl+K
+    // then stay dead until the next mouse click (measured after unlock).
+    // Hand focus back to the scope, as the web's document-level handlers
+    // always receive keys.
+    // Both transitions: on unlock this restores shortcut focus; on LOCK it
+    // blurs whatever hidden editor/search field held focus (typing must not
+    // land in invisible fields behind the gate - the web's hidden #app
+    // inputs are inert).  Deferred 80ms so the gate unmount/remount settles.
+    changed app-locked => { focusRegainTimer.running = true; }
+    changed vault-unlocked => { if root.vault-unlocked && !root.app-locked { focusRegainTimer.running = true; } }
+    // Deferred: focusing in the changed callback itself races the gate's
+    // unmount (the destroyed field steals focus back) - measured flaky.
+    // NB: Timer.restart() does NOT start a stopped timer (measured: debug
+    // prints showed the changed callback firing but triggered never ran) -
+    // set running and self-stop for one-shot behaviour.
+    focusRegainTimer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => { focusRegainTimer.running = false; focus-scope.focus(); }
+    }
+
     focus-scope := FocusScope {
         init => { focus-scope.focus(); }
         key-pressed(event) => {
+            // Behind either gate no shortcuts fire in ANY layout: creation is
+            // Rust-guarded, but Ctrl+K would steal focus to the covered pill.
+            if root.app-locked || !root.vault-unlocked { return reject; }
             // Pure-web (notes.html:650-655): the ONLY shortcuts are
             // (Ctrl|Meta)+N, (Ctrl|Meta)+K and Escape-in-search.  The find bar,
             // layout cycle, doodle undo and back-to-list-on-Esc are native
             // extras the deployed app does not have, so they are gated off
             // here rather than deleted (the other layouts keep them).
             if Theme.web-exact {
-                if (event.modifiers.control || event.modifiers.meta) && event.text == "n" { root.new-note(); return accept; }
-                if (event.modifiers.control || event.modifiers.meta) && event.text == "k" { root.search-focus-token = root.search-focus-token + 1; return accept; }
+                // Web compares e.key.toLowerCase() (notes.html:652-653), so
+                // Ctrl+Shift+N/K fire too.
+                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note(); return accept; }
+                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-token = root.search-focus-token + 1; return accept; }
                 if event.text == "\u{1b}" {
                     if root.search-has-focus { root.search-text = ""; root.search-changed(""); focus-scope.focus(); }
                     return accept;
                 }
                 reject
             }
-            if event.modifiers.control && event.text == "n" { root.new-note(); return accept; }
-            if event.modifiers.control && event.text == "k" { root.search-focus-token = root.search-focus-token + 1; return accept; }
+            if event.modifiers.control && (event.text == "n" || event.text == "N") { root.new-note(); return accept; }
+            if event.modifiers.control && (event.text == "k" || event.text == "K") { root.search-focus-token = root.search-focus-token + 1; return accept; }
             // Ctrl+L cycles the layout; in web-exact the drawer's Layout row is
             // hidden (the web's sidebar has no such row), so this is the route back.
             if event.modifiers.control && event.text == "l" { root.layout-selected(root.layout-style >= 6 ? 0 : root.layout-style + 1); return accept; }
@@ -1077,7 +1111,7 @@ if !Theme.web-exact:
                             if root.layout-style == 6 && root.compact && !root.has-note:
                                 Rectangle {
                                     width: 100%;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     background: Theme.bg;
                                     VerticalLayout {
                                         alignment: center;
@@ -1092,7 +1126,7 @@ if !Theme.web-exact:
                             if root.layout-style != 2 && root.layout-style != 4 && root.layout-style != 6 && root.compact && !root.has-note:
                                 boardPane := Rectangle {
                                     width: 100%;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     background: Theme.bg;
                                     clip: true;
                                     VerticalLayout {
@@ -1182,8 +1216,9 @@ if !Theme.web-exact:
                                 }
                             if root.layout-style != 2 && root.layout-style != 4 && root.compact && root.has-note:
                                 EditorPane {
+                                    focus-owner: true;
                                     horizontal-stretch: 1;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     compact: true;
                                     editor-title <=> root.editor-title;
                                     editor-body <=> root.editor-body;
@@ -1210,6 +1245,13 @@ if !Theme.web-exact:
                                     find-selection-length <=> root.find-selection-length;
                                     find-selection-token <=> root.find-selection-token;
                                     title-focus-token <=> root.title-focus-token;
+                                    new-note-requested => { root.new-note(); }
+                                    search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
+                                    tag-pos-x <=> root.tag-pos-x;
+                                    tag-pos-y <=> root.tag-pos-y;
+                                    tag-add-x <=> root.tag-add-x;
+                                    tag-add-y <=> root.tag-add-y;
+                                    tag-area-height <=> root.tag-area-height;
                                     find-item <=> root.editor-find-item;
                                     in-trash: root.active-view == 4;
                                     in-archive: root.active-view == 3;
@@ -1230,6 +1272,9 @@ if !Theme.web-exact:
                                     tag-removed(text) => { root.tag-removed(text); }
                                     assign-folder(id) => { root.assign-folder(id); }
                                     color-picked(idx) => { root.color-picked(idx); }
+                                    color-pop-open <=> root.color-popover-open;
+                                    tag-added-token <=> root.tag-added-token;
+                                    tag-focus-lost => { focus-scope.focus(); }
                                     image-requested => { root.attach-images(); }
                                     draw-requested => { root.draw-editor(); }
                                     image-preview(id) => { root.image-preview(id); }
@@ -1253,7 +1298,7 @@ if !Theme.web-exact:
                             if root.layout-style != 2 && root.layout-style != 4 && root.layout-style != 5 && root.layout-style != 6 && !root.compact:
                                 boardDesktop := Rectangle {
                                     width: 100%;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     background: Theme.bg;
                                     clip: true;
                                     VerticalLayout {
@@ -1449,6 +1494,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                         background: Theme.bg;
                                         if root.has-note:
                                                                             EditorPane {
+                                                                                focus-owner: true;
                                                                                 horizontal-stretch: 1;
                                                                                 width: 100%; height: 100%;
                                                                                 editor-title <=> root.editor-title;
@@ -1476,6 +1522,13 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                 find-selection-length <=> root.find-selection-length;
                                                                                 find-selection-token <=> root.find-selection-token;
                                     title-focus-token <=> root.title-focus-token;
+                                    new-note-requested => { root.new-note(); }
+                                    search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
+                                    tag-pos-x <=> root.tag-pos-x;
+                                    tag-pos-y <=> root.tag-pos-y;
+                                    tag-add-x <=> root.tag-add-x;
+                                    tag-add-y <=> root.tag-add-y;
+                                    tag-area-height <=> root.tag-area-height;
                                                                                 find-item <=> root.editor-find-item;
                                                                                 in-trash: root.active-view == 4;
                                                                                 in-archive: root.active-view == 3;
@@ -1496,6 +1549,9 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                 tag-removed(text) => { root.tag-removed(text); }
                                                                                 assign-folder(id) => { root.assign-folder(id); }
                                                                                 color-picked(idx) => { root.color-picked(idx); }
+                                    color-pop-open <=> root.color-popover-open;
+                                    tag-added-token <=> root.tag-added-token;
+                                    tag-focus-lost => { focus-scope.focus(); }
                                                                                 image-requested => { root.attach-images(); }
                                                                                 draw-requested => { root.draw-editor(); }
                                                                                 image-preview(id) => { root.image-preview(id); }
@@ -1532,7 +1588,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                 VaultView {
                                     width: 100%;
                                     horizontal-stretch: 1;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     filter <=> root.vault-filter;
                                     source-mode <=> root.vault-source-mode;
                                     notes <=> root.vault-notes;
@@ -1560,7 +1616,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                 graphElem := GraphView {
                                     width: 100%;
                                     horizontal-stretch: 1;
-                                    height: root.height - 64px;
+                                    height: parent.height;
                                     nodes: root.graph-nodes;
                                     links: root.graph-links;
                                     has-selection <=> root.graph-has-selection;
@@ -1600,7 +1656,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                     drop-shadow-blur: 32px;
                                     drop-shadow-offset-y: 8px;
                                     drop-shadow-color: #00000060;
-                                    EditorPane { width: 100%; height: 100%; compact: false;
+                                    EditorPane { focus-owner: root.modal-showing; width: 100%; height: 100%; compact: false;
                                             editor-title <=> root.editor-title;
                                             editor-body <=> root.editor-body;
                                     body-cursor-position <=> root.editor-body-cursor-position;
@@ -1627,6 +1683,13 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                             find-selection-length <=> root.find-selection-length;
                                             find-selection-token <=> root.find-selection-token;
                                     title-focus-token <=> root.title-focus-token;
+                                    new-note-requested => { root.new-note(); }
+                                    search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
+                                    tag-pos-x <=> root.tag-pos-x;
+                                    tag-pos-y <=> root.tag-pos-y;
+                                    tag-add-x <=> root.tag-add-x;
+                                    tag-add-y <=> root.tag-add-y;
+                                    tag-area-height <=> root.tag-area-height;
                                             in-trash: root.active-view == 4;
                                             in-archive: root.active-view == 3;
                                             folders: root.folders;
@@ -1645,6 +1708,9 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                             tag-removed(text) => { root.tag-removed(text); }
                                             assign-folder(id) => { root.assign-folder(id); }
                                             color-picked(idx) => { root.color-picked(idx); }
+                                    color-pop-open <=> root.color-popover-open;
+                                    tag-added-token <=> root.tag-added-token;
+                                    tag-focus-lost => { focus-scope.focus(); }
                                             image-requested => { root.attach-images(); }
                                             draw-requested => { root.draw-editor(); }
                                             image-preview(id) => { root.image-preview(id); }
@@ -1931,8 +1997,9 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         }
                     }
 
-                // ===== link suggestions =====
-                if root.editor-suggestions-visible:
+                // ===== link suggestions (native-only; the web editor is a
+                // plain textarea with no popup anywhere) =====
+                if root.editor-suggestions-visible && !Theme.web-exact:
                     Rectangle {
                         x: root.width > 1000px ? 250px : 18px;
                         y: 210px;
@@ -2187,6 +2254,7 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
         // with no app lock the desktop app behaves as before.
         if root.app-locked && root.vault-unlocked:
             LoginOverlay {
+                autofocus: root.login-first-mount;
                 username <=> root.app-login-user;
                 password <=> root.app-login-pass;
                 // Rust builds the mask string so the password field's caret can

@@ -26,12 +26,15 @@ export component LoginOverlay inherits Rectangle {
 
     callback sign-in();
     callback forgot();
+    // Web autofocus applies at initial parse only (notes.html:135); re-lock
+    // mounts must not refocus the username (showLogin makes no focus call).
+    in property <bool> autofocus: true;
 
     // Web `<input id="username" autofocus>`: the deployed app focuses the
     // username field the moment the gate mounts, so its 1px border is the
     // accent colour from the first frame. The native mounted with nothing
     // focused, so the very first screen the user sees was missing that ring.
-    init => { userInput.focus(); }
+    init => { if root.autofocus { userInput.focus(); } }
 
     width: 100%;
     height: 100%;
@@ -152,8 +155,11 @@ export component LoginOverlay inherits Rectangle {
                             // input's text origin, before "admin"), so match it.
                             init => { userInput.set-selection-offsets(0, 0); }
                             text <=> root.username;
+                            // The card is a <form>: Enter in either field submits
+                            // (an empty password then shows the error) - the
+                            // calendar card was fixed to this in v1.1.74.
                             key-pressed(event) => {
-                                if event.text == "\n" { passInput.focus(); return accept; }
+                                if event.text == "\n" { root.sign-in(); return accept; }
                                 reject
                             }
                         }
@@ -164,7 +170,7 @@ export component LoginOverlay inherits Rectangle {
                                 height: 100%;
                                 text: "Username";
                                 font-size: 14.5px;
-                                color: Theme.text-faint;
+                                color: Theme.placeholder;
                                 vertical-alignment: center;
                             }
                     }
@@ -204,8 +210,10 @@ export component LoginOverlay inherits Rectangle {
                             // start with the placeholder's left edge, so the field (and so
                             // its dots) sits 1.5px further right.
                             x: 16.5px;
+                            color: Theme.text;
                             vertical-alignment: center;
                             selection-background-color: Theme.selection-bg;
+                            selection-foreground-color: Theme.text;
                             text <=> root.password;
                             key-pressed(event) => {
                                 if event.text == "\n" { root.sign-in(); return accept; }
@@ -219,7 +227,7 @@ export component LoginOverlay inherits Rectangle {
                                 height: 100%;
                                 text: "Password";
                                 font-size: 14.5px;
-                                color: Theme.text-faint;
+                                color: Theme.placeholder;
                                 vertical-alignment: center;
                             }
                     }

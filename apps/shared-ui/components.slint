@@ -217,7 +217,8 @@ export struct TagData {
 
 // ---------- IconButton: circular hover button, holds any children ----------
 export component IconButton inherits Rectangle {
-    in property <length> size: 38px;
+    // Web .iconbtn is 40px in both apps; the native layouts' default was 38.
+    in property <length> size: Theme.web-exact ? 40px : 38px;
     in-out property <bool> selected: false;
     in-out property <bool> danger: false;
     // plain: never paint the hover fill.  The web's .card-pin (notes.html:81-85)
@@ -354,8 +355,8 @@ export component RailRow inherits Rectangle {
         // TouchArea 1px past both ends keeps rail hover intact when the
         // stationary pointer ends up in a gap after the rail reflows on
         // expansion.
-        y: -1px;
-        height: parent.height + 2px;
+        y: Theme.web-exact ? 0px : -1px;
+        height: parent.height + (Theme.web-exact ? 0px : 2px);
         changed has-hover => { Theme.rail-inside = self.has-hover; }
         clicked => { root.clicked(); }
     }
@@ -392,8 +393,8 @@ export component SidebarRow inherits Rectangle {
         // TouchArea 1px past both ends keeps rail hover intact when the
         // stationary pointer ends up in a gap after the rail reflows on
         // expansion.
-        y: -1px;
-        height: parent.height + 2px;
+        y: Theme.web-exact ? 0px : -1px;
+        height: parent.height + (Theme.web-exact ? 0px : 2px);
         changed has-hover => { Theme.rail-inside = self.has-hover; }
         clicked => { root.clicked(); }
     }
@@ -672,9 +673,9 @@ export component CardActions inherits HorizontalLayout {
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            WebIconPin { round-caps: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; round-joins: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
-                            WebIconPin { round-caps: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; round-joins: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                 }
 
@@ -731,9 +732,9 @@ export component CardActions inherits HorizontalLayout {
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
                         clicked => { if root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
-                            WebIconPin { round-caps: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; round-joins: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
-                            WebIconPin { round-caps: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
+                            WebIconPin { round-caps: false; round-joins: false; stroke-color: Theme.icon; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                     }
                     IconButton {
                         size: root.act-size;
@@ -1362,7 +1363,10 @@ export component TextButton inherits Rectangle {
             text: root.label;
             font-size: root.text-only ? 14px : 13.5px;
             font-weight: root.text-only ? 500 : 600;
-            color: root.accent ? Theme.on-accent : root.danger ? Theme.danger : (root.text-only ? (ta.has-hover ? Theme.text : Theme.text-dim) : (root.emphasis ? (Theme.dark ? #E8EAED : #3C4043) : Theme.text));
+            // filter:brightness(1.08) brightens the INK too (#0b326e -> #0c3677),
+            // exactly as the notes login button already does.
+            color: root.accent ? (ta.has-hover ? #0c3677 : Theme.on-accent) : root.danger ? Theme.danger : (root.text-only ? (ta.has-hover ? Theme.text : Theme.text-dim) : (root.emphasis ? (Theme.dark ? #E8EAED : #3C4043) : Theme.text));
+            animate color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
             horizontal-alignment: center;
         }
     }

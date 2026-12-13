@@ -23,11 +23,15 @@ const APP_LOCK_MARKER: &str = "yellod-app-lock";
 
 /// Canonical note-card background colors (Keep-style dark palette, matches web).
 /// Index in this array == (note color index - 1). Stored on the Note.color field.
+// Order matches the web NOTE_COLORS (notes.html:229) and Theme.note-color:
+// index 6 = #1E3A5F (darkblue), index 7 = #2D555E (lightblue).  The previous
+// Rust order had 6/7 transposed, so stored darkblue notes rendered lightblue
+// and vice versa (diff re-audit H1).
 const NOTE_COLOR_HEX: [&str; 11] = [
-    "#5C2B29", "#614A19", "#635D18", "#345920", "#16504B", "#2D555E", "#1E3A5F", "#42275E", "#5B2245", "#442F19", "#2C2D2F",
+    "#5C2B29", "#614A19", "#635D18", "#345920", "#16504B", "#1E3A5F", "#2D555E", "#42275E", "#5B2245", "#442F19", "#2C2D2F",
 ];
 const NOTE_COLOR_NAMES: [&str; 11] = [
-    "red", "orange", "yellow", "green", "cyan", "lightblue", "darkblue", "purple", "pink", "brown", "grey",
+    "red", "orange", "yellow", "green", "cyan", "darkblue", "lightblue", "purple", "pink", "brown", "grey",
 ];
 
 fn color_index(color: &Option<String>) -> i32 {
@@ -37,7 +41,10 @@ fn color_index(color: &Option<String>) -> i32 {
             .position(|h| h.eq_ignore_ascii_case(c))
             .or_else(|| NOTE_COLOR_NAMES.iter().position(|name| name.eq_ignore_ascii_case(c)))
             .map(|i| i as i32 + 1)
-            .unwrap_or(0),
+            // Off-palette stored colour: NO swatch is `.on` in the web
+            // (renderSwatches rings only on exact palette match) - -1, not
+            // the default swatch's 0.  note-color(-1) falls back safely.
+            .unwrap_or(-1),
         None => 0,
     }
 }
@@ -195,8 +202,18 @@ impl AppState {
             tag: self.active_tag.as_deref(),
             archived: self.view == 3,
             trashed: self.view == 4,
+            // Web view filters (notes.html:301-305): pinned = n.pinned,
+            // favorites = n.favorite, trash = n.trashed - NO archived/trashed
+            // constraint on pinned/favorites/trash.  Only All constrains both
+            // and Archive constrains trashed (archived && !trashed).
+            archived_any: self.prefs.layout == "webexact" && (self.view == 1 || self.view == 2 || self.view == 4),
+            trashed_any: self.prefs.layout == "webexact" && (self.view == 1 || self.view == 2),
             favorites_only: self.view == 2,
-            query: if self.search.trim().is_empty() {
+            // The web passes the query untrimmed (notes.html:309-311: any
+            // non-empty string filters, spaces included); native layouts trim.
+            query: if self.prefs.layout == "webexact" {
+                if self.search.is_empty() { None } else { Some(self.search.as_str()) }
+            } else if self.search.trim().is_empty() {
                 None
             } else {
                 Some(self.search.trim())
@@ -523,6 +540,13 @@ fn estimate_card_height_px_d(title: &str, preview: &str, clamp_lines: i32, card_
 
 // Web cards show no image strip; image height no longer budgeted.
 fn editor_body_height_px(body: &str, width_px: f32, webexact: bool) -> f32 {
+    // Webexact: .editor-content is a FIXED min-height:280px box (notes.html:97)
+    // - long text scrolls inside the textarea, the box never grows.  The old
+    // estimate fitted lines at a guessed 560px width and clamped at 460px,
+    // which was wrong at any other pane width.
+    if webexact {
+        return 280.0;
+    }
     // Strict-checklist notes open in checklist mode: the editor renders
     // 40px rows plus a 36px add-item row, not wrapped text lines — the
     // line-based estimate clipped the last row into the scroll area.
@@ -787,7 +811,7 @@ fn draw_disc(img: &mut image::RgbaImage, cx: i32, cy: i32, radius: i32, color: [
 // map 1:1 to what the user sees.
 fn move_note_to_index(state: &Rc<RefCell<AppState>>, ui: &MainWindow, id: Uuid, target: usize) {
     let s = state.borrow();
-    let unfiltered = s.search.trim().is_empty()
+    let unfiltered = if s.prefs.layout == "webexact" { s.search.is_empty() } else { s.search.trim().is_empty() }
         && s.active_folder.is_none()
         && s.active_tag.is_none()
         && (s.view == 0 || s.view == 1);
@@ -1010,8 +1034,23 @@ fn get_from_state(s: &AppState, id: Uuid) -> Option<ycore::model::Note> {
 fn update_from_state(s: &AppState, note: &ycore::model::Note) -> rusqlite::Result<()> {
     let old = get_from_state(s, note.id);
     let mut note = note.clone();
+    // Webexact: the web's handlers mutate their cached note's own field and
+    // the grid order does not change while you work (notes.html:431-437,
+    // :492-497) - its sort key is the cached updated_at.  Bumping updated_at
+    // on every keystroke-debounce/metadata write made the edited note leap
+    // to the top of its group ~350ms after typing stopped.  Preserve it.
+    let webexact = s.prefs.layout == "webexact";
+    if webexact {
+        if let Some(o) = &old {
+            note.updated_at = o.updated_at;
+        }
+    }
     note.encrypted = s.vault_cfg.enabled;
-    notes_store::update_note_with_key(&s.db, &note, s.vault_key.as_ref())?;
+    if webexact {
+        notes_store::update_note_with_key_keep_ts(&s.db, &note, s.vault_key.as_ref())?;
+    } else {
+        notes_store::update_note_with_key(&s.db, &note, s.vault_key.as_ref())?;
+    }
     if old.as_ref().map(|o| (o.title.as_str(), o.body.as_str()) != (note.title.as_str(), note.body.as_str())).unwrap_or(false) {
         let _ = notes_store::log_activity(&s.db, note.id, "Edited");
     }
@@ -1305,6 +1344,8 @@ fn refresh_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
             tag: None,
             archived: false,
             trashed: false,
+            archived_any: false,
+            trashed_any: false,
             favorites_only: false,
             query: None,
             plain_substring: false,
@@ -1608,6 +1649,8 @@ fn recent_note_titles(state: &AppState, prefix: &str) -> Vec<String> {
         tag: None,
         archived: false,
         trashed: false,
+        archived_any: false,
+        trashed_any: false,
         favorites_only: false,
         query: None,
         plain_substring: false,
@@ -1658,7 +1701,9 @@ fn editor_body_changed(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     ui.set_editor_links(ModelRc::new(VecModel::from(links)));
     let suggestions = suggestions_for_body(&state.borrow(), &body);
     ui.set_editor_suggestions(ModelRc::new(VecModel::from(suggestions.iter().cloned().map(SharedString::from).collect::<Vec<_>>())));
-    ui.set_editor_suggestions_visible(!suggestions.is_empty());
+    // The web editor is a plain textarea - there is no [[ suggestion popup
+    // anywhere in notes.html.  Gate the native popup out of webexact.
+    ui.set_editor_suggestions_visible(!suggestions.is_empty() && state.borrow().prefs.layout != "webexact");
     ui.set_save_state(1);
     let generation = {
         let mut s = state.borrow_mut();
@@ -1667,11 +1712,20 @@ fn editor_body_changed(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     };
     let ui3 = ui.clone_strong();
     let st3 = state.clone();
+    let target_id = state.borrow().editor_note_id;
     slint::Timer::single_shot(Duration::from_millis(350), move || {
         if st3.borrow().dirty_generation == generation {
-            flush_note(&st3, &ui3);
-            ui3.set_save_state(2);
-            ui3.set_edited_label(shared(edited_label(chrono::Utc::now())));
+            let ok = flush_note(&st3, &ui3);
+            // Stamp Saved/Error only if the editor still shows the note this
+            // edit belonged to - after fast navigation the generation is
+            // unchanged and an unconditional stamp overwrote the freshly
+            // selected note's save_state=0.
+            let still = st3.borrow().editor_note_id == target_id && st3.borrow().current_id == target_id;
+            if still {
+                // save-state 2 = Saved (green), 3 = Error (faint) - notes.html:502-505.
+                ui3.set_save_state(if ok { 2 } else { 3 });
+                ui3.set_edited_label(shared(edited_label(chrono::Utc::now())));
+            }
             refresh_list(&st3, &ui3);
             refresh_graph(&st3, &ui3);
         }
@@ -1777,7 +1831,9 @@ fn lock_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     // already "signed in" (refresh_list derives vault_locked from
     // vault_cfg, so forcing the lock screen here would be undone anyway).
     if !state.borrow().vault_cfg.enabled { return; }
-    flush_note(state, ui);
+    // Same rule as app-lock logout: the web never flushes on logout, so in
+    // webexact edits <350ms old are lost (diff re-audit M1).
+    flush_on_navigate(state, ui);
     {
         let mut s = state.borrow_mut();
         s.vault_key = None;
@@ -1793,7 +1849,7 @@ fn lock_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     ui.set_selected_id(SharedString::new());
     ui.set_editor_title(SharedString::new());
     ui.set_editor_body(SharedString::new());
-    ui.set_editor_tags(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+    set_editor_tags_packed(ui, &[]);
     ui.set_editor_links(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
     ui.set_checklist_items(ModelRc::new(VecModel::from(Vec::<ChecklistItemData>::new())));
     ui.set_current_images(ModelRc::new(VecModel::from(Vec::<NoteImageData>::new())));
@@ -1959,7 +2015,7 @@ fn refresh_list(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     }
 
     // pinned-only partition applies to the unfiltered All view
-    let unfiltered = s.search.trim().is_empty()
+    let unfiltered = if s.prefs.layout == "webexact" { s.search.is_empty() } else { s.search.trim().is_empty() }
         && s.active_folder.is_none()
         && s.active_tag.is_none()
         && (s.view == 0 || s.view == 1);
@@ -2156,16 +2212,73 @@ fn load_note_images(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note_id: Uui
     state.borrow_mut().current_images = rows;
 }
 
+/// Packs editor tag chips into rows (the web's .tag-row is flex-wrap:wrap,
+/// notes.html:92 - Slint layouts cannot wrap).  Widths are estimated
+/// (11.5px/600 Noto Sans averages ~6.5px/char; chip = 8 pad + text + 6 gap +
+/// 12 X + 8 pad) against the same 560px-wide assumption the body-height
+/// estimate uses, so wrap points can drift a few px from the web's at
+/// boundary widths - chips clipped off the pane edge (the old behaviour)
+/// are strictly worse.  Row pitch 30 (24px chip + 6px gap); first row chips
+/// sit at y=7 (centred in the 26px content box of the 36px row).
+fn set_editor_tags_packed(ui: &MainWindow, tags: &[String]) {
+    // Budget from the real pane: window width minus the drawer (264 when the
+    // sidebar is open), the 400px list pane (desktop split), the editor's
+    // 10px scrollbar reserve and its 52px side padding.  The old fixed
+    // 508px assumed the 560px modal card and packed chips off-edge in the
+    // ~374px split pane at the preferred window size.
+    let win_w = ui.window().size().width as f32 / ui.window().scale_factor().max(0.1);
+    let budget = if ui.get_compact() {
+        win_w - 62.0
+    } else {
+        let drawer = if ui.get_sidebar_open() { 264.0 } else { 0.0 };
+        (win_w - drawer - 400.0 - 62.0).max(200.0)
+    };
+    let mut xs: Vec<f32> = Vec::new();
+    let mut ys: Vec<f32> = Vec::new();
+    let mut x = 0.0f32;
+    let mut row = 0i32;
+    for tag in tags {
+        let w = (tag.chars().count() as f32 + 1.0) * 6.5 + 34.0; // +1 for '#'
+        if x + w > budget && x > 0.0 {
+            x = 0.0;
+            row += 1;
+        }
+        xs.push(x);
+        ys.push(7.0 + row as f32 * 30.0);
+        x += w + 6.0;
+    }
+    // + Add tag slot (90px) after the last chip, wrapping if it doesn't fit.
+    let slot_w = 90.0f32;
+    if x + slot_w > budget && x > 0.0 {
+        x = 0.0;
+        row += 1;
+    }
+    let add_x = x;
+    let add_y = 7.0 + row as f32 * 30.0;
+    let rows = row + 1;
+    let area_h = (30.0 * rows as f32 + 5.0).max(36.0);
+    ui.set_tag_pos_x(ModelRc::new(VecModel::from(xs.into_iter().map(|v| v.into()).collect::<Vec<_>>())));
+    ui.set_tag_pos_y(ModelRc::new(VecModel::from(ys.into_iter().map(|v| v.into()).collect::<Vec<_>>())));
+    ui.set_tag_add_x(add_x.into());
+    ui.set_tag_add_y(add_y.into());
+    ui.set_tag_area_height(area_h.into());
+    ui.set_editor_tags(ModelRc::new(VecModel::from(tags.iter().cloned().map(shared).collect::<Vec<_>>())));
+}
+
 fn apply_to_editor(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note: &ycore::model::Note) {
     ui.set_editor_title(note.title.clone().into());
     ui.set_editor_body(note.body.clone().into());
     ui.set_editor_body_height(editor_body_height_px(&note.body, 560.0, state.borrow().prefs.layout == "webexact"));
-    let tags: Vec<SharedString> = note.tags.iter().map(|t| shared(t.clone())).collect();
-    ui.set_editor_tags(ModelRc::new(VecModel::from(tags)));
+    set_editor_tags_packed(ui, &note.tags);
     ui.set_editor_pinned(note.pinned);
     ui.set_editor_favorite(note.favorite);
     ui.set_word_count(word_count(&note.body));
     ui.set_save_state(0);
+    // Consume any stale title-focus token: loading a note via card click /
+    // sign-in / vault unlock must not refire a previous Ctrl+N token when
+    // the pane recreates (web selectNote focuses nothing).  on_new_note
+    // bumps the token AFTER select_note, so clearing here is safe.
+    ui.set_title_focus_token(0);
     ui.set_edited_label(shared(edited_label(note.updated_at)));
     ui.set_selected_folder_of_editor(note.folder_id.map(|f| f.to_string()).unwrap_or_default().into());
     ui.set_has_note(true);
@@ -2186,7 +2299,7 @@ fn apply_to_editor(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note: &ycore:
 }
 
 fn select_note(state: &Rc<RefCell<AppState>>, ui: &MainWindow, id: Uuid) {
-    flush_note(state, ui);
+    flush_on_navigate(state, ui);
     prune_empty_editor_note(state);
     let note = {
         let s = state.borrow();
@@ -2199,12 +2312,21 @@ fn select_note(state: &Rc<RefCell<AppState>>, ui: &MainWindow, id: Uuid) {
     }
 }
 
-fn flush_note(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
+/// Writes the editor buffer back; false when the DB write failed (the web's
+/// save-state shows "Error" then, notes.html:502-505).
+fn flush_note(state: &Rc<RefCell<AppState>>, ui: &MainWindow) -> bool {
+    // Behind the app-lock gate nothing may write: the web's pending debounce
+    // PUTs after logout and gets a 401 (never persisted).  Without this guard
+    // the 350ms timer fired during the locked period and saved retained
+    // editor fields to the DB (diff re-audit H2).
+    if ui.get_app_locked() {
+        return true;
+    }
     let maybe_id = state.borrow().current_id;
-    let Some(id) = maybe_id else { return };
+    let Some(id) = maybe_id else { return true };
     // Don't write the editor back unless the editor actually holds this note —
     // otherwise we can blank a note whose view (vault/graph) never loaded the editor.
-    if state.borrow().editor_note_id != Some(id) { return; }
+    if state.borrow().editor_note_id != Some(id) { return true; }
     let title: String = ui.get_editor_title().into();
     let body: String = ui.get_editor_body().into();
     let s = state.borrow();
@@ -2212,13 +2334,38 @@ fn flush_note(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
         if note.title != title || note.body != body {
             note.title = title;
             note.body = body;
-            let _ = update_from_state(&s, &note);
+            return update_from_state(&s, &note).is_ok();
         }
+    }
+    true
+}
+
+/// Unconditional deselect (archive/trash editor actions): the web clears
+/// selectedId and re-renders the empty editor even when the note remains in
+/// the current filtered list (notes.html:620-621, :636-637).
+fn force_deselect(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
+    let mut s = state.borrow_mut();
+    s.current_id = None;
+    s.editor_note_id = None;
+    drop(s);
+    ui.set_has_note(false);
+    ui.set_title_focus_token(0);
+    ui.set_color_popover_open(false);
+    ui.set_selected_id(SharedString::new());
+}
+
+/// Navigation flush: in webexact the web NEVER flushes on navigate - its
+/// 350ms debounce later saves the then-current fields (or no-ops), so edits
+/// made <350ms before switching are lost there (notes.html:485-506).  The
+/// native layouts flush on navigate (their own convention, kept).
+fn flush_on_navigate(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
+    if state.borrow().prefs.layout != "webexact" {
+        flush_note(state, ui);
     }
 }
 
 fn show_toast_and_refresh(state: &Rc<RefCell<AppState>>, ui: &MainWindow, msg: &str) {
-    flush_note(state, ui);
+    flush_on_navigate(state, ui);
     refresh_list(state, ui);
     toast(ui, msg);
 }
@@ -2317,12 +2464,6 @@ pub fn run_ui() -> anyhow::Result<()> {
     // theme is always dark.  Force those prefs at load so a config written
     // by another layout cannot silently change the parity layout.
     let webexact_load = loaded.prefs.layout == "webexact";
-    if webexact_load {
-        loaded.prefs.sort = NotesSort::Updated;
-        loaded.prefs.pinned_first = true;
-        loaded.prefs.show_dates = true;
-        loaded.dark = true;
-    }
     let state = AppState {
         db: open_notes_db(&dir.join("notes.db"))?,
         config_path,
@@ -2358,16 +2499,17 @@ pub fn run_ui() -> anyhow::Result<()> {
     };
     let _ = loaded.value; // retained for forward-compatible config fields
 
-    // Theme
-    ui.set_dark(state.dark);
+    // Theme - webexact forces dark/sort/pinned-first/show-dates at the UI
+    // level only (stored prefs untouched; see on_layout_selected).
+    ui.set_dark(webexact_load || state.dark);
     ui.set_neo(state.prefs.layout == "neo");
     ui.set_layout_style(state.prefs.layout_index());
     ui.set_density_setting(state.prefs.density_index());
     ui.set_mobile_two(state.prefs.mobile_two);
-    ui.set_sort_setting(state.prefs.sort_index());
-    ui.set_pinned_first(state.prefs.pinned_first);
+    ui.set_sort_setting(if webexact_load { 0 } else { state.prefs.sort_index() });
+    ui.set_pinned_first(webexact_load || state.prefs.pinned_first);
     ui.set_md_cards(state.prefs.md_cards);
-    ui.set_show_dates(state.prefs.show_dates);
+    ui.set_show_dates(webexact_load || state.prefs.show_dates);
     ui.set_card_clamp(state.prefs.clamp);
     if std::env::var_os("YELLOD_NOTES_DEBUG").is_some() {
         eprintln!("[applock] startup salt_len={} verifier_len={}", state.prefs.app_lock_salt.len(), state.prefs.app_lock_verifier.len());
@@ -2416,7 +2558,12 @@ pub fn run_ui() -> anyhow::Result<()> {
             if st.borrow().vault_cfg.enabled && st.borrow().vault_key.is_none() {
                 return;
             }
-            flush_note(&st, &ui2);
+            // Behind the app-lock gate the web's Ctrl+N is inert (its targets
+            // sit in display:none #app) - never create behind the overlay.
+            if ui2.get_app_locked() {
+                return;
+            }
+            flush_on_navigate(&st, &ui2);
             let mut note = ycore::model::Note::new("", "");
             note.encrypted = st.borrow().vault_cfg.enabled;
             let id = note.id;
@@ -2465,6 +2612,11 @@ pub fn run_ui() -> anyhow::Result<()> {
                 s.board_width = Some(width);
             }
             refresh_list(&st, &ui2);
+            // Tag packing follows the live pane width (flex-wrap in the web).
+            let cur_tags: Vec<String> = ui2.get_editor_tags().iter().map(|s| s.to_string()).collect();
+            if !cur_tags.is_empty() || ui2.get_has_note() {
+                set_editor_tags_packed(&ui2, &cur_tags);
+            }
         });
     }
 
@@ -2480,7 +2632,10 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_view_selected(move |view| {
-            flush_note(&st, &ui2);
+            // Web dismissal is document-level (notes.html:593): any click
+            // outside .color-wrap closes the popover, nav clicks included.
+            ui2.set_color_popover_open(false);
+            flush_on_navigate(&st, &ui2);
             {
                 let mut s = st.borrow_mut();
                 s.view = view;
@@ -2507,7 +2662,10 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_folder_selected(move |id| {
-            flush_note(&st, &ui2);
+            // Web dismissal is document-level (notes.html:593): any click
+            // outside .color-wrap closes the popover, nav clicks included.
+            ui2.set_color_popover_open(false);
+            flush_on_navigate(&st, &ui2);
             let fid = Uuid::parse_str(&id).ok();
             let active = {
                 let mut s = st.borrow_mut();
@@ -2531,7 +2689,10 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_tag_selected(move |name| {
-            flush_note(&st, &ui2);
+            // Web dismissal is document-level (notes.html:593): any click
+            // outside .color-wrap closes the popover, nav clicks included.
+            ui2.set_color_popover_open(false);
+            flush_on_navigate(&st, &ui2);
             let n = name.to_string();
             {
                 let mut s = st.borrow_mut();
@@ -2773,6 +2934,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_toggle_favorite_editor(move || {
+            ui2.set_color_popover_open(false);
             let id = st.borrow().current_id;
             if let Some(id) = id {
                 let s = st.borrow();
@@ -2827,8 +2989,14 @@ pub fn run_ui() -> anyhow::Result<()> {
                 }
                 drop(s);
                 show_toast_and_refresh(&st, &ui2, if was_archived { "Unarchived" } else { "Archived" });
-                // Web archive toggle clears the selection (notes.html:616-623).
-                deselect_after_leaving_view(&st, &ui2);
+                // Web archive toggle clears the selection unconditionally
+                // (notes.html:616-623) - not maybeDeselect's filtered-out test.
+                // Native layouts keep maybeDeselect semantics.
+                if st.borrow().prefs.layout == "webexact" {
+                    force_deselect(&st, &ui2);
+                } else {
+                    deselect_after_leaving_view(&st, &ui2);
+                }
             }
         });
     }
@@ -2847,8 +3015,13 @@ pub fn run_ui() -> anyhow::Result<()> {
                 }
                 drop(s);
                 show_toast_and_refresh(&st, &ui2, "Moved to Trash");
-                // Web trash toggle clears the selection (notes.html:632-639).
-                deselect_after_leaving_view(&st, &ui2);
+                // Web trash toggle clears the selection unconditionally
+                // (notes.html:632-639); native layouts keep maybeDeselect.
+                if st.borrow().prefs.layout == "webexact" {
+                    force_deselect(&st, &ui2);
+                } else {
+                    deselect_after_leaving_view(&st, &ui2);
+                }
             }
         });
     }
@@ -2895,6 +3068,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             let s = st.borrow();
             if let Ok(notes) = notes_store::list_notes_with_key(&s.db, &notes_store::ListFilter {
                 trashed: true,
+                archived_any: true,
                 ..Default::default()
             }, s.vault_key.as_ref()) {
                 for n in notes {
@@ -2915,14 +3089,26 @@ pub fn run_ui() -> anyhow::Result<()> {
         ui.on_copy_editor(move || {
             let id = st.borrow().current_id;
             if let Some(id) = id {
-                let s = st.borrow();
-                if let Some(note) = get_from_state(&s, id) {
-                    let text = if note.title.trim().is_empty() {
-                        note.body.clone()
+                let _ = id;
+                {
+                    // Webexact copies the save-synced CACHE (notes.html:627,
+                    // synced only by saveCurrent at :496): edits <350ms old
+                    // are NOT copied.  Native layouts copy the live fields.
+                    // `(n.title ? n.title + '\n\n' : '') + n.body` - a
+                    // whitespace-only title is truthy there and INCLUDED.
+                    let (title, body) = if st.borrow().prefs.layout == "webexact" {
+                        match get_from_state(&st.borrow(), id) {
+                            Some(n) => (n.title, n.body),
+                            None => (String::new(), String::new()),
+                        }
                     } else {
-                        format!("{}\n\n{}", note.title, note.body)
+                        (ui2.get_editor_title().to_string(), ui2.get_editor_body().to_string())
                     };
-                    drop(s);
+                    let text = if title.is_empty() {
+                        body
+                    } else {
+                        format!("{}\n\n{}", title, body)
+                    };
                     #[cfg(not(target_os = "android"))]
                     if let Ok(mut cb) = arboard::Clipboard::new() {
                         let _ = cb.set_text(text);
@@ -2958,15 +3144,16 @@ pub fn run_ui() -> anyhow::Result<()> {
             if let Some(id) = id {
                 let s = st.borrow();
                 if let Some(mut note) = get_from_state(&s, id) {
-                    if !note.tags.iter().any(|t| t.to_lowercase() == tag_l) {
+                    if !note.tags.iter().any(|t| t == &tag_l) {
                         note.tags.push(tag_l);
                         let _ = update_from_state(&s, &note);
+                        let tok = ui2.get_tag_added_token() + 1;
+                        ui2.set_tag_added_token(tok);
                         drop(s);
                         // refresh editor tag chips
                         let s = st.borrow();
                         if let Some(note) = get_from_state(&s, id) {
-                            let tags: Vec<SharedString> = note.tags.iter().map(|t| shared(t.clone())).collect();
-                            ui2.set_editor_tags(ModelRc::new(VecModel::from(tags)));
+                            set_editor_tags_packed(&ui2, &note.tags);
                         }
                         drop(s);
                         refresh_list(&st, &ui2);
@@ -2987,11 +3174,14 @@ pub fn run_ui() -> anyhow::Result<()> {
                 if let Some(mut note) = get_from_state(&s, id) {
                     note.tags.retain(|t| t != &tag);
                     let _ = update_from_state(&s, &note);
+                    // renderTags rebuilds the row on remove too (notes.html:536):
+                    // the add input is destroyed and its focus drops to body.
+                    let tok = ui2.get_tag_added_token() + 1;
+                    ui2.set_tag_added_token(tok);
                     drop(s);
                     let s = st.borrow();
                     if let Some(note) = get_from_state(&s, id) {
-                        let tags: Vec<SharedString> = note.tags.iter().map(|t| shared(t.clone())).collect();
-                        ui2.set_editor_tags(ModelRc::new(VecModel::from(tags)));
+                        set_editor_tags_packed(&ui2, &note.tags);
                     }
                     drop(s);
                     refresh_list(&st, &ui2);
@@ -3115,7 +3305,7 @@ pub fn run_ui() -> anyhow::Result<()> {
         let ui2 = ui.clone_strong();
         let st = state.clone();
         ui.on_back_to_list(move || {
-            flush_note(&st, &ui2);
+            flush_on_navigate(&st, &ui2);
             prune_empty_editor_note(&st);
             deselect_after_leaving_view(&st, &ui2);
             refresh_list(&st, &ui2);
@@ -3139,9 +3329,45 @@ pub fn run_ui() -> anyhow::Result<()> {
             {
                 let mut s = st.borrow_mut();
                 s.prefs.layout = layout.to_string();
+                // Switching INTO webexact forces the web's prefs at RUNTIME
+                // (below, UI properties only): neither prefs nor state.dark
+                // are mutated, so switching back out restores the user's
+                // native settings instead of losing them to the save below.
+                // The filter/partition paths already force sort/pinned-first
+                // when layout==webexact regardless of stored prefs.
+            }
+            if idx == 6 {
+                ui2.set_dark(true);
+                ui2.set_sort_setting(0);
+                ui2.set_pinned_first(true);
+                ui2.set_show_dates(true);
+                // Native editor modes do not exist in the web textarea:
+                // find bar / checklist UI / read mode all reset (a find bar
+                // opened in a native layout must not survive into webexact).
+                ui2.set_editor_find_open(false);
+                ui2.set_editor_checklist_mode(false);
+                ui2.set_editor_mode(0);
+            } else {
+                // Switching OUT restores the stored native UI prefs now, not
+                // only at restart (they were overridden while in webexact).
+                let (dark_now, sort_now, pinned_now, dates_now) = {
+                    let s = st.borrow();
+                    (s.dark, s.prefs.sort_index(), s.prefs.pinned_first, s.prefs.show_dates)
+                };
+                ui2.set_dark(dark_now);
+                ui2.set_sort_setting(sort_now);
+                ui2.set_pinned_first(pinned_now);
+                ui2.set_show_dates(dates_now);
             }
             ui2.set_layout_style(idx);
             ui2.set_neo(idx == 3);
+            if idx == 6 {
+                if let Some(cur) = st.borrow().current_id {
+                    if let Some(note) = get_from_state(&st.borrow(), cur) {
+                        ui2.set_editor_body_height(editor_body_height_px(&note.body, 560.0, true));
+                    }
+                }
+            }
             save_config(&st.borrow());
             refresh_list(&st, &ui2);
             if idx == 2 { refresh_vault(&st, &ui2); }
@@ -3164,7 +3390,7 @@ pub fn run_ui() -> anyhow::Result<()> {
                     ui2.set_app_login_error(SharedString::new());
                 }
                 let s = st.borrow();
-                let ok = user.eq_ignore_ascii_case("admin")
+                let ok = user == "admin"
                     && app_lock_ok(&pass, &s.prefs.app_lock_salt, &s.prefs.app_lock_verifier);
                 if std::env::var_os("YELLOD_NOTES_DEBUG").is_some() {
                     eprintln!("[applock] sign-in user={} pass_len={} salt_len={} verifier_len={} ok={}",
@@ -3173,8 +3399,17 @@ pub fn run_ui() -> anyhow::Result<()> {
                 drop(s);
                 if ok {
                     ui2.set_app_login_error(SharedString::new());
-                    ui2.set_app_login_pass(SharedString::new());
+                    // Password NOT cleared: the web never assigns password.value
+                    // (notes.html:264-278), so it survives into the next logout.
                     ui2.set_app_locked(false);
+                    ui2.set_login_first_mount(false);
+                    // Web boot() after sign-in hides the editor pane and shows
+                    // the empty editor even though selectedId persists
+                    // (notes.html:658-665).  Mirror it in webexact only:
+                    // selected-id (card ring) stays, has-note goes false.
+                    if st.borrow().prefs.layout == "webexact" {
+                        ui2.set_has_note(false);
+                    }
                     let mut s = st.borrow_mut();
                     if !s.vault_cfg.enabled {
                         let _ = unlock_and_seed(&mut s);
@@ -3278,9 +3513,10 @@ pub fn run_ui() -> anyhow::Result<()> {
             let st = state.clone();
             ui.on_app_lock_now(move || {
                 // web logoutBtn: POST /api/auth/logout then showLogin().
-                flush_note(&st, &ui2);
-                ui2.set_app_login_pass(SharedString::new());
-                ui2.set_app_login_error(SharedString::new());
+                // showLogin() does NOT clear the typed password or a previous
+                // error (notes.html:261) - neither does this.  Pending edits
+                // are not flushed on logout in the web either.
+                flush_on_navigate(&st, &ui2);
                 if !ui2.get_app_lock_enabled() {
                     toast(&ui2, "Set an app lock in Settings to require sign-in");
                     return;
@@ -3315,7 +3551,9 @@ pub fn run_ui() -> anyhow::Result<()> {
                         let s = st.borrow();
                         notes_store::list_notes_with_key(&s.db, &s.list_filter(), s.vault_key.as_ref()).ok().and_then(|v| v.first().map(|n| n.id))
                     };
-                    if let Some(id) = first { select_note(&st, &ui2, id); }
+                    if st.borrow().prefs.layout != "webexact" {
+                        if let Some(id) = first { select_note(&st, &ui2, id); }
+                    }
                     if ui2.get_layout_style() == 2 { refresh_vault(&st, &ui2); }
                     if ui2.get_layout_style() == 4 { refresh_graph(&st, &ui2); }
                     toast(&ui2, "Vault unlocked");
@@ -4571,7 +4809,10 @@ mod highlight_tests {
     #[test]
     fn named_note_colors_map_to_keep_palette_indices() {
         assert_eq!(color_index(&Some("red".into())), 1);
-        assert_eq!(color_index(&Some("LIGHTBLUE".into())), 6);
+        assert_eq!(color_index(&Some("LIGHTBLUE".into())), 7);
+        assert_eq!(color_index(&Some("darkblue".into())), 6);
+        assert_eq!(color_index(&Some("#1E3A5F".into())), 6);
+        assert_eq!(color_index(&Some("#2D555E".into())), 7);
         assert_eq!(color_index(&Some("#5C2B29".into())), 1);
         assert_eq!(color_index(&None), 0);
     }
