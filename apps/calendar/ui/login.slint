@@ -36,6 +36,9 @@ export component LoginOverlay inherits Rectangle {
     in property <string> pass-mask: "";
     in property <length> pass-caret-off: 0px;
     in-out property <string> error: "";
+    private property <bool> signin-pointer-focused: false;
+    private property <bool> signin-fs-focused: signinFs.has-focus;
+    changed signin-fs-focused => { if !root.signin-fs-focused { root.signin-pointer-focused = false; } }
     // NO sign-hover: calendar.html:30 has no :hover rule on .login-card button.
 
     callback sign-in();
@@ -259,8 +262,18 @@ export component LoginOverlay inherits Rectangle {
                     Rectangle {
                         height: 44px;
                         border-radius: 12px;
+                        border-width: signinFs.has-focus && !root.signin-pointer-focused ? 1px : 0px;
+                        border-color: Theme.accent;
                         background: Theme.accent;
-                        signTa := TouchArea { mouse-cursor: pointer; clicked => { root.sign-in(); } }
+                        signinFs := FocusScope {
+                            width: 100%;
+                            height: 100%;
+                            key-pressed(event) => {
+                                if event.text == "\n" || event.text == " " { root.signin-pointer-focused = false; root.sign-in(); return accept; }
+                                reject
+                            }
+                        }
+                        signTa := TouchArea { mouse-cursor: pointer; clicked => { root.signin-pointer-focused = true; signinFs.focus(); root.sign-in(); } }
                         HorizontalLayout {
                             alignment: center;
                             Text {

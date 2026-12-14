@@ -21,6 +21,9 @@ export component NoteListPanel inherits Rectangle {
     in property <string> view-title: "ALL NOTES";
     in property <int> active-view: 0;
     in property <string> search-text: "";
+    in property <string> active-folder: "";
+    in property <string> active-tag: "";
+    in-out property <length> scroll-y: 0px;
     in property <int> columns: 4;
     in property <int> board-cols: 1;
     in property <[length]> board-lefts: [];
@@ -88,13 +91,28 @@ export component NoteListPanel inherits Rectangle {
     callback composer-checklist-edit-item(int, string);
     callback composer-checklist-remove-item(int);
     callback composer-remove-pending-image(string);
+    callback composer-new-note-requested();
+    callback composer-search-focus-requested();
 
     private property <length> composer-space: root.pure-web ? 0px : (composerWrap.preferred-height + 40px);
+    // Gutter latch (see editor.slint): pure-web only, imperative.
+    private property <length> list-gutter: 0px;
 
     background: Theme.bg;
     clip: true;
 
-    init => { root.board-metrics(self.width); }
+    listRestoreTimer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            listRestoreTimer.running = false;
+            scroll.content-y = min(root.scroll-y, max(0px, scroll.content-height - scroll.height));
+        }
+    }
+    init => {
+        root.board-metrics(self.width);
+        if root.scroll-y > 0px { listRestoreTimer.running = true; }
+    }
     changed width => { root.board-metrics(self.width); }
 
     private property <length> panel-abs-x: root.absolute-position.x;
@@ -118,11 +136,11 @@ export component NoteListPanel inherits Rectangle {
     // needs 192 device px, so the web's 191px measure breaks after "ship" while
     // the native's 193px measure kept "editor", and every preview line below it
     // sat at different words. The 1px is taken out before dividing.
-    private property <int> web-cols: max(1, floor((root.width + 12px) / (158px + 12px)));
-    private property <length> web-card-w: (root.width - 12px * (web-cols - 1)) / web-cols;
+    private property <int> web-cols: max(1, floor((scroll.width + 12px) / (158px + 12px)));
+    private property <length> web-card-w: (scroll.width - 12px * (web-cols - 1)) / web-cols;
     private property <int> web-total: root.pinned-notes.length + root.notes.length;
     private property <int> web-rows: max(1, (web-total + web-cols - 1) / web-cols);
-    private property <length> web-grid-h: web-rows * (170px + 12px) - 12px;
+    private property <length> web-grid-h: web-total == 0 ? 0px : web-rows * (170px + 12px) - 12px;
 
     VerticalLayout {
         // Web .list-header is rendered by the caller above this panel.
@@ -132,11 +150,14 @@ export component NoteListPanel inherits Rectangle {
         // surface-3 thumb r5, transparent track - notes.html:114-116);
         // the wrapper lets the thumb overlay the Flickable viewport.
         scroll := Flickable {
-            width: 100%;
+            width: parent.width - root.list-gutter;
+            changed content-y => { root.scroll-y = self.content-y; }
+            changed content-height => { root.list-gutter = (root.pure-web && self.content-height > self.height) ? 10px : 0px; }
+            changed height => { root.list-gutter = (root.pure-web && self.content-height > self.height) ? 10px : 0px; }
             height: 100%;
             mouse-drag-pan-enabled: false;
             content-width: self.width;
-            content-height: root.pure-web ? max(root.web-grid-h, root.composer-space) : (root.canvas-height + root.composer-space);
+            content-height: root.pure-web ? max(max(root.web-grid-h, root.composer-space), root.note-count == 0 ? 260px : 0px) + 32px : (root.canvas-height + root.composer-space);
 
             canvas := Rectangle {
                 x: 0;
@@ -144,7 +165,7 @@ export component NoteListPanel inherits Rectangle {
                 width: 100%;
                 // Web .grid rows are 170px + 12px gap in pure-web mode; the Keep
                 // canvas-height would clip them.
-                height: root.pure-web ? max(root.web-grid-h, root.composer-space) : (root.canvas-height + root.composer-space);
+                height: root.pure-web ? max(max(root.web-grid-h, root.composer-space), root.note-count == 0 ? 260px : 0px) : (root.canvas-height + root.composer-space);
                 clip: true;
 
                 // composer (web .new-note-shell: padding 12px 0 28px, centred 600px)
@@ -182,6 +203,8 @@ export component NoteListPanel inherits Rectangle {
                         checklist-edit-item(line, text) => { root.composer-checklist-edit-item(line, text); }
                         checklist-remove-item(line) => { root.composer-checklist-remove-item(line); }
                         remove-pending-image(id) => { root.composer-remove-pending-image(id); }
+                        new-note-requested => { root.composer-new-note-requested(); }
+                        search-focus-requested => { root.composer-search-focus-requested(); }
                     }
                 }
 
@@ -384,8 +407,8 @@ export component NoteListPanel inherits Rectangle {
                         y: root.pure-web ? 60px : (root.composer-space + 40px);
                         width: 100%;
                         height: 320px;
-                        title: "No notes yet";
-                        subtitle: "Press Ctrl+N or tap + to create your first note.";
+                        title: (root.search-text != "" || root.active-view != 0 || root.active-folder != "" || root.active-tag != "") ? "No notes match" : "No notes yet";
+                        subtitle: (root.search-text != "" || root.active-view != 0 || root.active-folder != "" || root.active-tag != "") ? "Try clearing the search or choosing another view." : "Press Ctrl+N or tap + to create your first note.";
                     }
                 if root.pure-web && root.note-count == 0:
                     // Web .empty-list: padding 60px 20px, centred text, h3 15px/600

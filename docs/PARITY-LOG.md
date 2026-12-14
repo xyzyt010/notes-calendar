@@ -2343,3 +2343,110 @@ median 97.52, min 95.24, MAEsim >= 98 on 33/33 (min 98.71) - identical
 to v1.1.76, as expected for interaction-only fixes.  The accepted AA
 ceiling (above) is unchanged and still unclaimed as strict 98% S12.
 VM build + suite-web check clean; no agent processes left; :8760 untouched.
+
+## v1.1.78 - long-body editor, conditional gutters, scroll/focus persistence, audit LOWs (both apps)
+
+Two fresh static audits (notes + calendar vs the deployed sources) plus the
+deferred items from v1.1.77.  Headline fixes:
+
+* **Long-body editor (was L-7)**: a 200-line note was clipped at ~13 lines
+  with no way to scroll (fixed 280px box).  The box now grows to the full
+  estimated height (real pane width via the shared `editor_text_width`,
+  slack scaling with line count, height set BEFORE the body text, height
+  follows `max(estimate, preferred-height)`) and a deferred 20ms timer
+  re-sets the body text after the layout pass installs the new geometry
+  (the software TextInput lays out its paragraph against stale tree
+  geometry otherwise).  Probe r879 + r904: line 200 reachable by wheel;
+  title/tags scroll away with the text (structural, accepted - Slint has
+  no internal-scroll textarea).  Harness lesson: `scrot` suffixes
+  `_000..` on name collision - several probes this round chased a stale
+  unsuffixed frame; always fetch the newest suffixed file.
+* **M-3 conditional scrollbar gutters**: editor body, pure-web list and
+  web-exact sidebar now reserve their 10px gutter only while overflowing
+  (imperative latch in changed-handlers - a direct binding would cycle
+  through wrap; the pure-web cols/card-width rebase onto the scroll
+  width).  The Flickable -5px paint-offset compensation is now
+  gutter-conditional (rounds 900 caught editor text 6 device px left of
+  the web's 863; fix verified back at 863, editor MAE 1.711 = baseline).
+* **M-7 breakpoint persistence**: editor scroll-y + focus-field and list
+  scroll-y live on the root and survive compact/split/modal instance
+  swaps (guarded write-back, clamped timer restore, cleared on
+  selection/view/search change).  Probe r904/r905: editor scroll
+  Line 053 -> 055 (compact wrap) -> 053 exact; title/body focus-fields
+  restored across a resize round-trip (caret position itself resets -
+  Slint 1.18 exposes no cursor-x; body byte-offset is bound).
+* **Escape chain (L-5)**: vault-filter clear (property set before the
+  callback - Rust re-reads it) and composer close (save-and-open
+  semantics, mirroring its Close button) inserted ahead of
+  back-to-list.  Probe-verified both.
+* **Empty states (L-8)**: native filtered-empty now reads "No notes
+  match" (folder/tag/view/search-aware props), EmptyState subtitle drops
+  to the web-exact 12px/text-faint tokens, vault zero-filter and graph
+  zero-nodes get their own copy.  Pure-web block untouched (the web
+  itself reuses "No notes yet" for filtered-empty).
+* **Ctrl+N/K forwards (L-4)** completed for composer (title/body/
+  checklist), vault (Ctrl+K focuses the vault filter itself - the main
+  pill does not filter the vault list), settings (closes Settings
+  first, else the hidden pill strands keys) and the folder-new field.
+  In password-typed fields Slint never delivers Ctrl+N to key-pressed
+  (measured r900 trace) - matching Chrome's reserved shortcut there.
+* **Composer (L-6)**: pending-image strip is a Flickable (no 6th-thumb
+  overflow), title is single-line with Enter advancing to the body
+  (body rect made unconditional for id reachability), colour popover
+  backdrop mirrors the editor's fall-through (palette toggles, panel
+  accepts, elsewhere close+reject).  Probes r895/r904 verified.
+* **Settings (L-9)**: scrollbar thumb added (travelling verified);
+  app-lock icon un-inverted (locked = IconLock, matching the vault
+  row); Enter submits + selection colours on every settings field;
+  reset-checkbox row is min-height so its label no longer clips.
+  Probe-verified including wrong/correct app-lock Enter (the 600k
+  PBKDF2 verify freezes the UI thread for seconds - short-wait probes
+  misread this as failure twice).
+* **Calendar audit**: dialog card-level absorber (card clicks no longer
+  cancel via the scrim - probe-verified incl. scrim still cancelling);
+  keyboard operability for Today/Create/switcher/modal buttons/close/
+  ALL-DAY checkbox/CALENDAR select/login submits (same modality-gated
+  pattern as IconButton; Today ring and Create activation probed);
+  calendar-row counts inset 8px; Ctrl+N re-open refocuses the title;
+  now-dot unclipped (full circle straddling the gutter); day-view strip
+  bottom border; hover time-line ink now composites opacity .75 over
+  the fill before the 1.12 brighten; <=900px logo gap collapses with
+  the wordmark; side-note line box via line-height-factor 1.1 (see the
+  window-size warning below); window title "Calendar - yellod suite".
+  Tooltips were implemented on IconButton then REMOVED: the tip paints
+  under later siblings (topbar subtree), unreachable without root-level
+  plumbing - deferred with chip-hover cell tint, thumb-travel geometry,
+  strip font measuring, login-caret following and fixed-size glow.
+* **Notes audit**: pure-web list scroll range gains the 8+24px padding
+  (empty grid height 0 - caught by probe: canvas height 0 clipped the
+  empty text, fixed with a 260px floor); switching into webexact now
+  clears modal/timestamps/doodle/lightbox/markdown-guide/new-folder
+  overlays; sidebar tag labels single-spaced; footer never stamps
+  "Saved" for an edit discarded under the app-lock; list-header gains
+  the web's 2px top pad (32px content box, web-exact only); unlock
+  overlay width/placeholder/error-reservation aligned to the login
+  card; vault-decrypt tag filter exact under plain_substring.
+  Checked-not-real: the "quit flush" item (the flush call is a pre-run
+  boot no-op; no quit-time flush exists - web parity already holds).
+  `mouse-cursor: text` does not exist in Slint 1.18 (compile error
+  measured) - SearchBar icon/badge keep the default cursor.
+* **Window-size regression (caught by rounds 893)**: explicit
+  `height: 16px` on the sidebar side-note Texts collapsed the calendar
+  window to 1229x492 at login (Slint window-size negotiation quirk,
+  bisected live with xdotool geometry probes).  line-height-factor
+  gives the same 15.75px box without the explicit height.  Recorded
+  here because it nearly shipped: rounds caught means of ~15 vs ~2.
+
+### Verification
+
+Probes: long-body r866-r879 (paint vs stale-frame confusion resolved by
+suffixed captures), composer/vault/settings r891-r905, calendar dialog
+absorber + Tab rings r882-r885, M-7 resize round-trips r904/r905,
+window-geometry diagwin bisects.  3x rounds 890-892 (notes) + 893-895
+(calendar, batches above minus M-3/M-7), then 900-902 caught the
+editor-nudge regression, fixed, and 910-912 final: all rc=0, triples
+byte-identical (calendar 893 binary unchanged for 910 parity).
+parity98 on 910/893: S12 >= 98 on 12/33 frames, median 97.53, min 95.26,
+MAEsim >= 98 on 33/33 (min 98.72) - baseline-identical to v1.1.77.
+Local ycore tests 15/15; VM builds + suite-web check clean; no agent
+processes left; :8760 untouched (303).

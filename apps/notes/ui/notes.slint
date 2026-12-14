@@ -81,7 +81,7 @@ component DrawerMenu inherits VerticalLayout {
     for tag[ti] in root.tags:
         SidebarRow {
             labels: true;
-            label: "#  " + tag.name;
+            label: "# " + tag.name;
             meta: tag.meta;
             selected: root.active-tag == tag.name;
             clicked => { root.tag-selected(tag.name); }
@@ -127,6 +127,9 @@ export component MainWindow inherits Window {
     in-out property <string> active-folder: "";
     in-out property <string> active-tag: "";
     in-out property <string> search-text: "";
+    in-out property <length> editor-scroll-y: 0px;
+    in-out property <int> editor-focus-field: 0;
+    in-out property <length> list-scroll-y: 0px;
     in-out property <int> search-focus-token: 0;
     in-out property <bool> search-has-focus: false;
     // Bumped by Rust on new-note so the editor title takes focus (the web
@@ -140,6 +143,8 @@ export component MainWindow inherits Window {
     in-out property <bool> list-view: false;
     in-out property <int> layout-style: 0;   // 0 Keep · 1 Notion · 2 Obsidian · 3 Neomorph · 4 Graph · 5 Web (split) · 6 Web exact
     private property <bool> pure-web: root.layout-style == 6;
+    private property <bool> newbtn-pointer-focused: false;
+    private property <length> side-gutter: 0px;
     in-out property <int> density-setting: 1;
     in-out property <bool> mobile-two: true;
     in-out property <int> sort-setting: 0;
@@ -498,8 +503,13 @@ export component MainWindow inherits Window {
     }
     changed neo => { Theme.neo = root.neo; }
     changed has-note => {
+        if root.has-note { root.editor-scroll-y = 0px; root.editor-focus-field = 0; }
         if root.has-note && !root.compact && root.layout-style != 5 && root.layout-style != 6 { root.modal-showing = true; }
     }
+    changed active-view => { root.list-scroll-y = 0px; }
+    changed active-folder => { root.list-scroll-y = 0px; }
+    changed active-tag => { root.list-scroll-y = 0px; }
+    changed search-text => { root.list-scroll-y = 0px; }
     changed rail-inside => {
         if root.rail-inside { railOpenTimer.restart(); } else { railCloseTimer.restart(); }
     }
@@ -613,6 +623,8 @@ export component MainWindow inherits Window {
                 if root.editor-more-popover-open { root.editor-more-popover-open = false; return accept; }
                 if root.composer-color-popover-open { root.composer-color-popover-open = false; return accept; }
                 if root.show-settings { root.show-settings = false; return accept; }
+                if root.layout-style == 2 && root.vault-filter != "" { root.vault-filter = ""; root.vault-filter-changed(""); return accept; }
+                if root.composer-open && root.layout-style != 2 && root.layout-style != 4 { root.composer-close-requested(); return accept; }
                 if root.has-note && !root.compact { root.back-to-list(); return accept; }
                 if root.search-text != "" { root.search-changed(""); return accept; }
                 if root.compact && root.has-note { root.back-to-list(); return accept; }
@@ -767,12 +779,23 @@ export component MainWindow inherits Window {
                                     width: 40px;
                                     height: 40px;
                                     border-radius: 20px;
+                                    border-width: newbtnFs.has-focus && !root.newbtn-pointer-focused ? 1px : 0px;
+                                    border-color: Theme.accent;
                                     // Web .newbtn:hover filter:brightness(1.08) over .15s.
                                     background: newTa.has-hover ? #bcdbff : Theme.accent;
                                     animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                                    newbtnFs := FocusScope {
+                                        width: 100%;
+                                        height: 100%;
+                                        changed has-focus => { if !self.has-focus { root.newbtn-pointer-focused = false; } }
+                                        key-pressed(event) => {
+                                            if event.text == "\n" || event.text == " " { root.newbtn-pointer-focused = false; root.new-note(); return accept; }
+                                            reject
+                                        }
+                                    }
                                     newTa := TouchArea {
                                         mouse-cursor: pointer;
-                                        clicked => { root.new-note(); }
+                                        clicked => { root.newbtn-pointer-focused = true; newbtnFs.focus(); root.new-note(); }
                                     }
                                     VerticalLayout {
                                         alignment: center;
@@ -874,7 +897,9 @@ export component MainWindow inherits Window {
                                     // notes.html:114-116); the wrapper Rectangle exists
                                     // so the thumb can overlay the Flickable viewport.
                                     sideScroll := Flickable {
-                                        width: 100%;
+                                        width: parent.width - root.side-gutter;
+                                        changed content-height => { root.side-gutter = (Theme.web-exact && self.content-height > self.height) ? 10px : 0px; }
+                                        changed height => { root.side-gutter = (Theme.web-exact && self.content-height > self.height) ? 10px : 0px; }
                                         height: 100%;
                                         content-width: self.width;
                                         content-height: sideColumn.preferred-height;
@@ -898,6 +923,8 @@ export component MainWindow inherits Window {
                 font-size: 13.5px; color: Theme.text; vertical-alignment: center; text <=> root.new-folder-name;
                 selection-background-color: Theme.selection-bg;
                 key-pressed(event) => {
+                    if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note(); return accept; }
+                    if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-token = root.search-focus-token + 1; return accept; }
                     if event.text == "\n" { root.create-folder(self.text); return accept; }
                     if event.text == "\u{1b}" { root.cancel-new-folder(); return accept; }
                     reject
@@ -1012,7 +1039,7 @@ if !Theme.web-exact:
                                                     for tag[ti] in root.tags:
                                                         tagRow := SidebarRow {
                                                             labels: true;
-                                                            label: "#  " + tag.name;
+                                                            label: "# " + tag.name;
                                                             meta: tag.meta;
                                                             selected: root.active-tag == tag.name;
                                                             clicked => { root.tag-selected(tag.name); }
@@ -1142,9 +1169,10 @@ if !Theme.web-exact:
                                         padding-right: 12px;
                                         padding-top: 8px;
                                         // Web .list-header: 34px, 11px/700, letter-spacing 1px, text-faint.
+                                        Rectangle { height: Theme.web-exact ? 2px : 0px; }
                                         Text {
                                             text: root.list-header;
-                                            height: 34px;
+                                            height: Theme.web-exact ? 32px : 34px;
                                             font-size: 11px;
                                             font-weight: 700;
                                             letter-spacing: 1px;
@@ -1164,6 +1192,9 @@ if !Theme.web-exact:
                                             view-title: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : (root.pinned-section ? "" : "All notes"))) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
                                             active-view: root.active-view;
                                             search-text: root.search-text;
+                                            scroll-y <=> root.list-scroll-y;
+                                            active-folder: root.active-folder;
+                                            active-tag: root.active-tag;
                                             columns: root.grid-cols;
                                              board-cols: root.board-cols;
                                              pin-item-w: root.board-pin-w;
@@ -1204,6 +1235,8 @@ if !Theme.web-exact:
                                               composer-pending-images <=> root.composer-pending-images;
                                               composer-color-popover-open <=> root.composer-color-popover-open;
                                               composer-open-requested => { root.composer-open-requested(); }
+                                              composer-new-note-requested => { root.new-note(); }
+                                              composer-search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
                                               composer-close-requested => { root.composer-close-requested(); }
                                               composer-content-changed => { root.composer-content-changed(); }
                                               composer-toggle-pin => { root.composer-toggle-pin(); }
@@ -1229,6 +1262,8 @@ if !Theme.web-exact:
                                     height: parent.height;
                                     compact: true;
                                     editor-title <=> root.editor-title;
+                                    scroll-y <=> root.editor-scroll-y;
+                                    focus-field <=> root.editor-focus-field;
                                     editor-body <=> root.editor-body;
                                     body-cursor-position <=> root.editor-body-cursor-position;
                                     body-height <=> root.editor-body-height;
@@ -1316,9 +1351,10 @@ if !Theme.web-exact:
                                         padding-right: 12px;
                                         padding-top: 8px;
                                         // Web .list-header: 34px, 11px/700, letter-spacing 1px, text-faint.
+                                        Rectangle { height: Theme.web-exact ? 2px : 0px; }
                                         Text {
                                             text: root.list-header;
-                                            height: 34px;
+                                            height: Theme.web-exact ? 32px : 34px;
                                             font-size: 11px;
                                             font-weight: 700;
                                             letter-spacing: 1px;
@@ -1338,6 +1374,9 @@ if !Theme.web-exact:
                                             view-title: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : (root.pinned-section ? "" : "All notes"))) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
                                             active-view: root.active-view;
                                             search-text: root.search-text;
+                                            scroll-y <=> root.list-scroll-y;
+                                            active-folder: root.active-folder;
+                                            active-tag: root.active-tag;
                                             columns: root.list-view ? 1 : root.grid-cols;
                                              board-cols: root.board-cols;
                                              pin-item-w: root.board-pin-w;
@@ -1378,6 +1417,8 @@ if !Theme.web-exact:
                                               composer-pending-images <=> root.composer-pending-images;
                                               composer-color-popover-open <=> root.composer-color-popover-open;
                                               composer-open-requested => { root.composer-open-requested(); }
+                                              composer-new-note-requested => { root.new-note(); }
+                                              composer-search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
                                               composer-close-requested => { root.composer-close-requested(); }
                                               composer-content-changed => { root.composer-content-changed(); }
                                               composer-toggle-pin => { root.composer-toggle-pin(); }
@@ -1415,12 +1456,13 @@ if !Theme.web-exact:
                                                                                                                                 // Web .list-header in the split list pane.
                                             // Web .list-header padding: 2px 16px 0 while .list-scroll keeps 10px.
                                             HorizontalLayout {
+                                                padding-top: Theme.web-exact ? 2px : 0px;
                                                 spacing: 0px;
                                                 // 6px extra so the header text starts at x 280 (web).
                                                 Rectangle { width: Theme.web-exact ? 6px : 0px; }
                                                 Text {
                                                     text: root.list-header;
-                                                    height: 34px;
+                                                    height: Theme.web-exact ? 32px : 34px;
                                                     font-size: 11px;
                                                     font-weight: 700;
                                                     letter-spacing: 1px;
@@ -1441,6 +1483,9 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                         view-title: root.active-view == 0 ? (root.active-folder != "" ? "Folder" : (root.active-tag != "" ? "# " + root.active-tag : (root.pinned-section ? "" : "All notes"))) : root.active-view == 1 ? "Pinned" : root.active-view == 2 ? "Favorites" : root.active-view == 3 ? "Archive" : "Trash";
                                                                                         active-view: root.active-view;
                                                                                         search-text: root.search-text;
+                                                                                        scroll-y <=> root.list-scroll-y;
+                                                                                        active-folder: root.active-folder;
+                                                                                        active-tag: root.active-tag;
                                                                                         columns: 2;
                                                                                          board-cols: root.board-cols;
                                                                                          pin-item-w: root.board-pin-w;
@@ -1481,6 +1526,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                           composer-pending-images <=> root.composer-pending-images;
                                                                                           composer-color-popover-open <=> root.composer-color-popover-open;
                                                                                           composer-open-requested => { root.composer-open-requested(); }
+                                                                                          composer-new-note-requested => { root.new-note(); }
+                                                                                          composer-search-focus-requested => { root.search-focus-token = root.search-focus-token + 1; }
                                                                                           composer-close-requested => { root.composer-close-requested(); }
                                                                                           composer-content-changed => { root.composer-content-changed(); }
                                                                                           composer-toggle-pin => { root.composer-toggle-pin(); }
@@ -1508,6 +1555,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                                                                 horizontal-stretch: 1;
                                                                                 width: 100%; height: 100%;
                                                                                 editor-title <=> root.editor-title;
+                                                                                scroll-y <=> root.editor-scroll-y;
+                                                                                focus-field <=> root.editor-focus-field;
                                                                                 editor-body <=> root.editor-body;
                                                                                 body-cursor-position <=> root.editor-body-cursor-position;
                                                                                 body-height <=> root.editor-body-height;
@@ -1670,6 +1719,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                                     drop-shadow-color: #00000060;
                                     EditorPane { focus-owner: root.modal-showing; width: 100%; height: 100%; compact: false;
                                             editor-title <=> root.editor-title;
+                                            scroll-y <=> root.editor-scroll-y;
+                                            focus-field <=> root.editor-focus-field;
                                             editor-body <=> root.editor-body;
                                     body-cursor-position <=> root.editor-body-cursor-position;
                                     body-height <=> root.editor-body-height;
@@ -2102,6 +2153,8 @@ NoteListPanel { vertical-stretch: 1; pure-web: root.pure-web;
                         lock-now => { root.lock-now(); }
                         app-lock-set(pass, confirm) => { root.app-lock-set(pass, confirm); }
                         app-lock-clear(current) => { root.app-lock-clear(current); }
+                        new-note-requested => { root.show-settings = false; root.settings-security-mode = 0; root.settings-security-error = ""; root.settings-app-lock-password = ""; root.settings-app-lock-confirm = ""; root.new-note(); }
+                        search-focus-requested => { root.show-settings = false; root.settings-security-mode = 0; root.settings-security-error = ""; root.settings-app-lock-password = ""; root.settings-app-lock-confirm = ""; root.search-focus-token = root.search-focus-token + 1; }
                     }
 
                 if root.show-markdown-guide:

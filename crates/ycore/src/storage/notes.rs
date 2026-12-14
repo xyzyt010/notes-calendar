@@ -510,7 +510,7 @@ pub fn list_notes_with_key(conn: &Connection, f: &ListFilter, key: Option<&Vault
         if decrypt_filter {
             let hay = format!("{}\n{}\n{}", note.title, note.body, note.tags.join("\n")).to_lowercase();
             if let Some(tag) = f.tag {
-                if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) { continue; }
+                if !note.tags.iter().any(|t| if f.plain_substring { t == tag } else { t.eq_ignore_ascii_case(tag) }) { continue; }
             }
             if let Some(q) = f.query {
                 if !f.plain_substring {

@@ -28,6 +28,9 @@ component SwitcherButton inherits Rectangle {
     in property <string> label;
     in-out property <bool> selected: false;
     callback clicked();
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
 
     // web .sw-btn (calendar.html:47): height:30px, padding:0 14px, r15 - so
     // each segment's base width is text-width + 28px (it then stretches
@@ -37,6 +40,8 @@ component SwitcherButton inherits Rectangle {
     width: lbl.preferred-width + 28px;
     horizontal-stretch: 1;
     border-radius: 15px;
+    border-width: fs.has-focus && !root.pointer-focused ? 1px : 0px;
+    border-color: Theme.accent;
     background: root.selected ? Theme.surface : transparent;
     // Web .sw-btn.active shadow: 0 1px 4px #00000040 (calendar.html:47-48).
     drop-shadow-blur: root.selected ? 4px : 0px;
@@ -44,9 +49,17 @@ component SwitcherButton inherits Rectangle {
     drop-shadow-color: #00000040;
     animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.clicked(); return accept; }
+            reject
+        }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.pointer-focused = true; fs.focus(); root.clicked(); }
     }
 
     VerticalLayout {
@@ -67,7 +80,7 @@ component SwitcherButton inherits Rectangle {
     }
 }
 export component MainWindow inherits Window {
-    title: "Calendar";
+    title: "Calendar — yellod suite";
     icon: @image-url("../../../assets/calendar-icon.png");
     default-font-family: root.ui-font-family;
     background: Theme.bg;
@@ -87,6 +100,12 @@ export component MainWindow inherits Window {
     // button was a rounded square of the wrong hue with the wrong hover fill.
     init => { Theme.web-exact = true; }
     in-out property <bool> dark: true;
+    private property <bool> today-pointer-focused: false;
+    private property <bool> today-fs-focused: todayFs.has-focus;
+    changed today-fs-focused => { if !root.today-fs-focused { root.today-pointer-focused = false; } }
+    private property <bool> create-pointer-focused: false;
+    private property <bool> create-fs-focused: createFs.has-focus;
+    changed create-fs-focused => { if !root.create-fs-focused { root.create-pointer-focused = false; } }
     in-out property <bool> sidebar-open: true;
     in-out property <int> view: 2;                    // 0 day · 1 week · 2 month · 3 year
     in-out property <string> date-title: "November 2026";
@@ -288,7 +307,7 @@ export component MainWindow inherits Window {
                         // app's 26/20 - those are notes.html:43-44's numbers,
                         // and the two apps share neither.
                         HorizontalLayout {
-                            spacing: 9px;
+                            spacing: root.width > 900px ? 9px : 0px;
                             padding-left: 8px;
                             padding-right: 8px;
                             VerticalLayout {
@@ -328,10 +347,20 @@ export component MainWindow inherits Window {
                                 height: 34px;
                                 y: 3px;
                                 border-radius: 17px;
+                                border-width: todayFs.has-focus && !root.today-pointer-focused ? 1px : 0px;
+                                border-color: Theme.accent;
                                 // web .today-btn:hover { background:var(--surface-3) }
                                 background: todayTouch.has-hover ? Theme.surface-3 : Theme.surface-2;
                                 animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
-                                todayTouch := TouchArea { mouse-cursor: pointer; clicked => { root.today(); } }
+                                todayFs := FocusScope {
+                                    width: 100%;
+                                    height: 100%;
+                                    key-pressed(event) => {
+                                        if event.text == "\n" || event.text == " " { root.today-pointer-focused = false; root.today(); return accept; }
+                                        reject
+                                    }
+                                }
+                                todayTouch := TouchArea { mouse-cursor: pointer; clicked => { root.today-pointer-focused = true; todayFs.focus(); root.today(); } }
                                 VerticalLayout { alignment: center; Text { text: "Today"; font-size: 13px; font-weight: 600; color: Theme.text; horizontal-alignment: center; } }
                             }
                         }
@@ -421,12 +450,22 @@ export component MainWindow inherits Window {
                                 height: 38px;
                                 y: 1px;
                                 border-radius: 19px;
+                                border-width: createFs.has-focus && !root.create-pointer-focused ? 1px : 0px;
+                                border-color: Theme.accent;
                                 // web .create-btn:hover { filter:brightness(1.08) }
                                 // over .13s - the notes app emulates the same rule
                                 // for .newbtn with #bcdbff; the calendar button was flat.
                                 background: newTouch.has-hover ? #bcdbff : Theme.accent;
                                 animate background { duration: 130ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
-                                newTouch := TouchArea { mouse-cursor: pointer; clicked => { root.new-event(); } }
+                                createFs := FocusScope {
+                                    width: 100%;
+                                    height: 100%;
+                                    key-pressed(event) => {
+                                        if event.text == "\n" || event.text == " " { root.create-pointer-focused = false; root.new-event(); return accept; }
+                                        reject
+                                    }
+                                }
+                                newTouch := TouchArea { mouse-cursor: pointer; clicked => { root.create-pointer-focused = true; createFs.focus(); root.new-event(); } }
                                 HorizontalLayout {
                                     alignment: center;
                                     spacing: 7px;
@@ -630,7 +669,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         x: 8px;
                                         y: 0;
-                                        width: 100%;
+                                        width: parent.width - 16px;
                                         height: 100%;
                                         spacing: 9px;
                                         // checkbox
@@ -741,6 +780,7 @@ export component MainWindow inherits Window {
                                         text: "Nothing upcoming yet.";
                                         font-size: 10.5px;
                                         color: Theme.text-faint;
+                                        line-height-factor: 1.1;
                                     }
                                 }
 
@@ -767,6 +807,7 @@ Divider {}
                                     text: "Local-first · Private · All your calendars";
                                     font-size: 10.5px;
                                     color: Theme.text-faint;
+                                    line-height-factor: 1.1;
                                 }
                             }                            }
                         }

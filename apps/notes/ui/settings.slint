@@ -17,6 +17,9 @@ component SettingsPasswordField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder: "Password";
     in-out property <bool> show: false;
+    callback submitted();
+    callback new-note-requested();
+    callback search-focus-requested();
 
     height: 50px;
     border-radius: 10px;
@@ -32,7 +35,15 @@ component SettingsPasswordField inherits Rectangle {
         font-size: 16px;
         color: Theme.text;
         vertical-alignment: center;
+        selection-background-color: Theme.selection-bg;
+        selection-foreground-color: Theme.text;
         text <=> root.text;
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+            if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+            if event.text == "\n" { root.submitted(); return accept; }
+            reject
+        }
     }
     if root.text == "":
         Text {
@@ -62,7 +73,7 @@ component SettingsCheck inherits Rectangle {
     in property <bool> checked: false;
     callback toggled();
 
-    height: 38px;
+    min-height: 38px;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
     HorizontalLayout {
         padding-top: 9px;
@@ -119,6 +130,8 @@ export component SettingsView inherits Rectangle {
     callback lock-now();
 callback app-lock-set(string, string);
 callback app-lock-clear(string);
+    callback new-note-requested();
+    callback search-focus-requested();
 
     width: 100%;
     height: 100%;
@@ -126,7 +139,7 @@ callback app-lock-clear(string);
 
     changed new-password => { root.password-edited(); }
 
-        Flickable {
+        settingsScroll := Flickable {
             x: (parent.width - self.width) / 2;
             width: min(744px, parent.width);
             height: 100%;
@@ -363,9 +376,9 @@ callback app-lock-clear(string);
                                         HorizontalLayout {
                                             alignment: center;
                                             if root.app-lock-enabled:
-                                                IconUnlock { stroke-color: Theme.on-accent; preferred-width: 21px; preferred-height: 21px; }
+                                                IconLock { stroke-color: Theme.on-accent; preferred-width: 21px; preferred-height: 21px; }
                                             if !root.app-lock-enabled:
-                                                IconLock { stroke-color: Theme.text-dim; preferred-width: 21px; preferred-height: 21px; }
+                                                IconUnlock { stroke-color: Theme.text-dim; preferred-width: 21px; preferred-height: 21px; }
                                         }
                                     }
                                 }
@@ -392,6 +405,14 @@ callback app-lock-clear(string);
                                             color: Theme.text;
                                             vertical-alignment: center;
                                             input-type: InputType.password;
+                                            selection-background-color: Theme.selection-bg;
+                                            selection-foreground-color: Theme.text;
+                                            key-pressed(event) => {
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                                                if event.text == "\n" { root.app-lock-set(root.app-lock-password, root.app-lock-confirm); return accept; }
+                                                reject
+                                            }
                                             text <=> root.app-lock-password;
                                         }
                                         if root.app-lock-password == "":
@@ -420,6 +441,14 @@ callback app-lock-clear(string);
                                             color: Theme.text;
                                             vertical-alignment: center;
                                             input-type: InputType.password;
+                                            selection-background-color: Theme.selection-bg;
+                                            selection-foreground-color: Theme.text;
+                                            key-pressed(event) => {
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                                                if event.text == "\n" { root.app-lock-set(root.app-lock-password, root.app-lock-confirm); return accept; }
+                                                reject
+                                            }
                                             text <=> root.app-lock-confirm;
                                         }
                                         if root.app-lock-confirm == "":
@@ -454,6 +483,14 @@ callback app-lock-clear(string);
                                             color: Theme.text;
                                             vertical-alignment: center;
                                             input-type: InputType.password;
+                                            selection-background-color: Theme.selection-bg;
+                                            selection-foreground-color: Theme.text;
+                                            key-pressed(event) => {
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                                                if event.text == "\n" { root.app-lock-clear(root.app-lock-password); root.app-lock-password = ""; return accept; }
+                                                reject
+                                            }
                                             text <=> root.app-lock-password;
                                         }
                                         if root.app-lock-password == "":
@@ -474,7 +511,7 @@ callback app-lock-clear(string);
                     }
 
                 if root.security-mode == 1:
-                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Set an encryption password. Every note is re-encrypted to this device's key."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; }
+                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Set an encryption password. Every note is re-encrypted to this device's key."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; submitted => { root.create-vault(root.new-password, root.confirm-password); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; submitted => { root.create-vault(root.new-password, root.confirm-password); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } }
                         // Web strength meter (keep-app.js): 4 segments by length.
                         HorizontalLayout {
                             spacing: 4px;
@@ -488,9 +525,9 @@ callback app-lock-clear(string);
                         }
                         if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; } HorizontalLayout { alignment: end; spacing: 6px; TextButton { label: "Cancel"; clicked => { root.security-mode = 0; } } TextButton { label: "Encrypt notes"; emphasis: true; clicked => { root.create-vault(root.new-password, root.confirm-password); } } } } }
                 if root.security-mode == 2:
-                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Proves the current password, then re-encrypts every note to the new key on this device. Keep this window open until it finishes."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "Current password"; text <=> root.current-password; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; } if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; } HorizontalLayout { alignment: end; spacing: 6px; TextButton { label: "Cancel"; clicked => { root.security-mode = 0; } } TextButton { label: "Change"; emphasis: true; clicked => { root.change-password(root.current-password, root.new-password); } } } } }
+                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Proves the current password, then re-encrypts every note to the new key on this device. Keep this window open until it finishes."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "Current password"; text <=> root.current-password; submitted => { root.change-password(root.current-password, root.new-password); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; submitted => { root.change-password(root.current-password, root.new-password); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; submitted => { root.change-password(root.current-password, root.new-password); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; } HorizontalLayout { alignment: end; spacing: 6px; TextButton { label: "Cancel"; clicked => { root.security-mode = 0; } } TextButton { label: "Change"; emphasis: true; clicked => { root.change-password(root.current-password, root.new-password); } } } } }
                 if root.security-mode == 3:
-                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Because this device already holds your encryption key, you can set a new password without the old one. Other devices stay locked until they use the new password."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; } SettingsCheck { label: "I understand other devices lose access and there is no server-side recovery."; checked: root.reset-acknowledged; toggled => { root.reset-acknowledged = !root.reset-acknowledged; } } if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; } HorizontalLayout { alignment: end; spacing: 6px; TextButton { label: "Cancel"; clicked => { root.security-mode = 0; } } TextButton { label: "Reset"; danger: true; clicked => { root.reset-password(root.new-password, root.confirm-password, root.reset-acknowledged); } } } } }
+                    Rectangle { border-radius: Theme.r-md; background: Theme.surface-2; VerticalLayout { padding: 16px; spacing: 12px; Text { text: "Because this device already holds your encryption key, you can set a new password without the old one. Other devices stay locked until they use the new password."; font-size: 13px; color: Theme.text-dim; wrap: word-wrap; } SettingsPasswordField { placeholder: "New password (min 8 characters)"; text <=> root.new-password; submitted => { root.reset-password(root.new-password, root.confirm-password, root.reset-acknowledged); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } SettingsPasswordField { placeholder: "Confirm new password"; text <=> root.confirm-password; submitted => { root.reset-password(root.new-password, root.confirm-password, root.reset-acknowledged); } new-note-requested => { root.new-note-requested(); } search-focus-requested => { root.search-focus-requested(); } } SettingsCheck { label: "I understand other devices lose access and there is no server-side recovery."; checked: root.reset-acknowledged; toggled => { root.reset-acknowledged = !root.reset-acknowledged; } } if root.security-error != "": Text { text: root.security-error; font-size: 11px; color: Theme.danger; } HorizontalLayout { alignment: end; spacing: 6px; TextButton { label: "Cancel"; clicked => { root.security-mode = 0; } } TextButton { label: "Reset"; danger: true; clicked => { root.reset-password(root.new-password, root.confirm-password, root.reset-acknowledged); } } } } }
 
                 // ---------- Data ----------
                 Rectangle { height: 1px; background: Theme.divider; }
@@ -511,5 +548,18 @@ callback app-lock-clear(string);
                     }
                 }
             }
+        Rectangle {
+            x: settingsScroll.x + settingsScroll.width - 10px;
+            width: 10px;
+            height: settingsScroll.height;
+            visible: settingsScroll.content-height > settingsScroll.height;
+            Rectangle {
+                width: 10px;
+                height: min(parent.height, parent.height * settingsScroll.height / settingsScroll.content-height);
+                y: max(0px, min(parent.height - self.height, -settingsScroll.content-y / max(1px, settingsScroll.content-height - settingsScroll.height) * (parent.height - self.height)));
+                border-radius: 5px;
+                background: Theme.surface-3;
+            }
+        }
     }
 }

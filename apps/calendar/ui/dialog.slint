@@ -182,11 +182,24 @@ component RowLabel inherits Text {
 // ---------- .modal-close ----------
 component CloseButton inherits Rectangle {
     callback clicked();
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
     width: 34px;
     height: 34px;
     border-radius: 17px;
+    border-width: fs.has-focus && !root.pointer-focused ? 1px : 0px;
+    border-color: Theme.accent;
     background: ta.has-hover ? Theme.surface-2 : transparent;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.clicked(); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focused = true; fs.focus(); root.clicked(); } }
     HorizontalLayout {
         alignment: center;
         // calendar.html:259 + :151 - two 12-unit strokes, width 2, round caps,
@@ -215,13 +228,26 @@ component ModalBtn inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> ghost: false;
     callback clicked();
+    private property <bool> pointer-focused: false;
+    private property <bool> fs-focused: fs.has-focus;
+    changed fs-focused => { if !root.fs-focused { root.pointer-focused = false; } }
     height: 38px;
     horizontal-stretch: 0;
     border-radius: 12px;
+    border-width: fs.has-focus && !root.pointer-focused ? 1px : 0px;
+    border-color: Theme.accent;
     background: root.primary ? Theme.accent
         : root.danger ? #f2b8b5
         : Theme.surface-2;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " { root.pointer-focused = false; root.clicked(); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focused = true; fs.focus(); root.clicked(); } }
     HorizontalLayout {
         alignment: center;
         padding-left: 18px;
@@ -279,6 +305,12 @@ export component EventDialog inherits Rectangle {
 
     /// false = append the native-only reminder/recurrence rows below the web's.
     in property <bool> web-metrics: true;
+    private property <bool> check-pointer-focused: false;
+    private property <bool> check-fs-focused: checkFs.has-focus;
+    changed check-fs-focused => { if !root.check-fs-focused { root.check-pointer-focused = false; } }
+    private property <bool> cal-pointer-focused: false;
+    private property <bool> cal-fs-focused: calFs.has-focus;
+    changed cal-fs-focused => { if !root.cal-fs-focused { root.cal-pointer-focused = false; } }
 
     callback saved();
     callback cancelled();
@@ -319,6 +351,16 @@ export component EventDialog inherits Rectangle {
         drop-shadow-blur: 80px;
         drop-shadow-color: #00000090;
         clip: true;
+
+        // Absorber behind the scroll content: clicks that reach here missed
+        // every control, and the web ignores them (it closes only on scrim
+        // clicks).  Declared before modalScroll so drags still pan, and it
+        // must accept DOWN too or the up never arrives (probe r882).
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            pointer-event(event) => { EventResult.accept }
+        }
 
         // Web .modal-card { max-height:92vh; overflow-y:auto } (calendar.html:146):
         // at short window heights the card scrolls instead of clipping its
@@ -445,9 +487,17 @@ export component EventDialog inherits Rectangle {
                         horizontal-stretch: 0;
                         border-radius: 2px;
                         border-width: 1px;
-                        border-color: #767676;
+                        border-color: checkFs.has-focus && !root.check-pointer-focused ? Theme.accent : #767676;
                         background: #ffffff;
-                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.all-day = !root.all-day; root.times-disabled = root.all-day; } }
+                        checkFs := FocusScope {
+                            width: 100%;
+                            height: 100%;
+                            key-pressed(event) => {
+                                if event.text == "\n" || event.text == " " { root.check-pointer-focused = false; root.all-day = !root.all-day; root.times-disabled = root.all-day; return accept; }
+                                reject
+                            }
+                        }
+                        ta := TouchArea { mouse-cursor: pointer; clicked => { root.check-pointer-focused = true; checkFs.focus(); root.all-day = !root.all-day; root.times-disabled = root.all-day; } }
                         if root.all-day:
                             // Chrome's default checkbox draws a checkmark, not
                             // a cross (F12/F27): calendar.html:392's polyline
@@ -472,6 +522,9 @@ export component EventDialog inherits Rectangle {
                 calRow := Rectangle {
                     horizontal-stretch: 1;
                     height: 36px;
+                    border-radius: 10px;
+                    border-width: calFs.has-focus && !root.cal-pointer-focused ? 1px : 0px;
+                    border-color: Theme.accent;
                     Field {
                         read-only: true;
                         // -1 = dangling calendar: the web select shows blank.
@@ -482,8 +535,21 @@ export component EventDialog inherits Rectangle {
                     // popup); the panel is a root-level sibling below so the
                     // card clip cannot cut it.  No pointer cursor: the web
                     // select has no cursor rule (UA default arrow).
+                    calFs := FocusScope {
+                        width: 100%;
+                        height: 100%;
+                        key-pressed(event) => {
+                            if event.text == "\n" || event.text == " " {
+                                root.cal-pointer-focused = false;
+                                if root.calendars.length > 0 { root.calendar-pop-open = !root.calendar-pop-open; }
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
                     TouchArea {
                         clicked => {
+                            root.cal-pointer-focused = true; calFs.focus();
                             if root.calendars.length > 0 {
                                 root.calendar-pop-open = !root.calendar-pop-open;
                             }

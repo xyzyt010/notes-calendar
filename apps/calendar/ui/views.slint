@@ -159,6 +159,7 @@ export component TimelineView inherits Rectangle {
                             horizontal-stretch: 0;
                             width: dayStripRow.preferred-width;
                             height: root.height;
+                            Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
                             VerticalLayout {
                                 alignment: center;
                                 dayStripRow := HorizontalLayout {
@@ -205,7 +206,6 @@ export component TimelineView inherits Rectangle {
                         columnRect := Rectangle {
                             horizontal-stretch: 1;
                             height: root.body-height;
-                            clip: true;
 
                             // today tint
                             // The web tints only the WEEK view's today column
@@ -326,7 +326,7 @@ export component TimelineView inherits Rectangle {
                                                 font-size: root.blk-time-size;
                                                 font-weight: 400;
                                                 // opacity .75 over #101418
-                                                color: blockTouch.has-hover && root.week-mode ? block.hover-text : #101418bf;
+                                                color: blockTouch.has-hover && root.week-mode ? block.hover-time-text : #101418bf;
                                                 wrap: no-wrap;
                                                 overflow: elide;
                                             }

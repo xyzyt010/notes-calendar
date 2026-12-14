@@ -23,6 +23,9 @@ export component LoginOverlay inherits Rectangle {
     in property <length> pass-caret-off: 0px;
     in-out property <string> error: "";
     private property <bool> sign-hover: signTa.has-hover;
+    private property <bool> signin-pointer-focused: false;
+    private property <bool> signin-fs-focused: signinFs.has-focus;
+    changed signin-fs-focused => { if !root.signin-fs-focused { root.signin-pointer-focused = false; } }
 
     callback sign-in();
     callback forgot();
@@ -245,11 +248,21 @@ export component LoginOverlay inherits Rectangle {
                     Rectangle {
                         height: 44px;
                         border-radius: 12px;
+                        border-width: signinFs.has-focus && !root.signin-pointer-focused ? 1px : 0px;
+                        border-color: Theme.accent;
                         background: root.sign-hover ? #bcdbff : Theme.accent;
                         animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        signinFs := FocusScope {
+                            width: 100%;
+                            height: 100%;
+                            key-pressed(event) => {
+                                if event.text == "\n" || event.text == " " { root.signin-pointer-focused = false; root.sign-in(); return accept; }
+                                reject
+                            }
+                        }
                         signTa := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.sign-in(); }
+                            clicked => { root.signin-pointer-focused = true; signinFs.focus(); root.sign-in(); }
                         }
                         Text {
                             text: "Sign in";

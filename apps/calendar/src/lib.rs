@@ -93,11 +93,17 @@ fn shade25(base: slint::Color) -> slint::Color {
 /// The three colours an event block shows on hover.  A CSS filter acts on the
 /// COMPOSITED element, so the left bar is shaded first and then lightened, the
 /// fill is lightened directly, and the #101418 text lightens too.
-fn hover_colors(fill: slint::Color) -> (slint::Color, slint::Color, slint::Color) {
+fn hover_colors(fill: slint::Color) -> (slint::Color, slint::Color, slint::Color, slint::Color) {
+    // The time line's div is opacity:.75 over the fill, THEN the whole block
+    // gets brightness(1.12): composite first, brighten second.
+    let ink = slint::Color::from_rgb_u8(0x10, 0x14, 0x18);
+    let ch = |i: u8, f: u8| ((i as f32) * 0.75 + (f as f32) * 0.25).round() as u8;
+    let time_ink = slint::Color::from_rgb_u8(ch(ink.red(), fill.red()), ch(ink.green(), fill.green()), ch(ink.blue(), fill.blue()));
     (
         brighten(fill, 1.12),
         brighten(shade25(fill), 1.12),
-        brighten(slint::Color::from_rgb_u8(0x10, 0x14, 0x18), 1.12),
+        brighten(ink, 1.12),
+        brighten(time_ink, 1.12),
     )
 }
 
@@ -461,7 +467,7 @@ fn build_day_columns(
             // a different length, and it overflowed the now-full-width block.
             let label = start_l.format("%H:%M").to_string();
             let fill = parse_hex(ev.3.color.as_deref().unwrap_or("#aecbfa"));
-            let (hover_color, hover_bar, hover_text) = hover_colors(fill);
+            let (hover_color, hover_bar, hover_text, hover_time_text) = hover_colors(fill);
             blocks.push(HourEventRect {
                 id: id.to_string().into(),
                 title: ev.3.title.clone().into(),
@@ -474,6 +480,7 @@ fn build_day_columns(
                 hover_color,
                 hover_bar,
                 hover_text,
+                hover_time_text,
             });
         }
         blocks_out.push(blocks);
@@ -1083,6 +1090,7 @@ fn open_event_dialog(
     ui.set_dialog_start(to_shared(&format_hm(start)));
     ui.set_dialog_end(to_shared(&format_hm(end)));
     ui.set_show_dialog(true);
+    ui.set_dialog_title_token(ui.get_dialog_title_token() + 1);
 }
 
 fn current_grid_start(state: &Rc<RefCell<AppState>>) -> NaiveDate {

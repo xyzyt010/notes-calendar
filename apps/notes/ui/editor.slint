@@ -44,6 +44,12 @@ export component EditorPane inherits Rectangle {
     // layouts' modal editor instance also receives the token binding and
     // would win the focus race invisibly (measured widths 560 vs 564.8).
     in property <bool> focus-owner: false;
+    // Breakpoint persistence (M-7): scroll + focus-field survive the
+    // compact/split/modal EditorPane instance swap on resize.  Written
+    // back guarded by focus-owner (the hidden modal instance must not
+    // clamp the shared value at its own geometry).
+    in-out property <length> scroll-y: 0px;
+    in-out property <int> focus-field: 0;   // 0 none · 1 title · 2 body · 3 find · 4 tag · 5 checklist-add · 6 checklist-item
     // Tag-row packing (web flex-wrap:wrap - Slint layouts cannot wrap, so
     // Rust precomputes chip positions with estimated widths).
     in property <[length]> tag-pos-x: [];
@@ -52,6 +58,12 @@ export component EditorPane inherits Rectangle {
     in property <length> tag-add-y: 7px;
     in property <length> tag-area-height: 36px;
     private property <bool> copy-flash: false;
+    // Scrollbar gutter latch: 10px only while the body overflows (the web
+    // reserves the gutter only then).  Imperative (changed handlers), never
+    // a binding: content-height depends on this width through wrap, so a
+    // direct binding would cycle.  Height is monotonic in width, so the
+    // latch converges (narrower is taller-or-equal, stays overflowing).
+    private property <length> body-gutter: 0px;
     // Web copy feedback: the copy button stays accent for 900ms.
     copyTimer := Timer {
         interval: 900ms;
@@ -147,13 +159,29 @@ export component EditorPane inherits Rectangle {
         // one may take focus - a collapsed instance's focus() call steals it
         // invisibly (measured: token changed fired in 2-3 instances, the
         // visible title never received keys).
-        triggered => { focusTimer.running = false; if root.focus-owner && root.width > 100px { titleInput.focus(); root.title-focus-token = 0; } }
+        triggered => {
+            focusTimer.running = false;
+            bodyScroll.content-y = min(root.scroll-y, max(0px, bodyScroll.content-height - bodyScroll.height));
+            if root.focus-owner && root.width > 100px {
+                if root.title-focus-token > 0 { titleInput.focus(); root.title-focus-token = 0; }
+                else if root.focus-field == 1 { titleInput.focus(); }
+                else if root.focus-field == 2 && root.mode != 2 && !root.checklist-mode { bodyInput.focus(); }
+                else if root.focus-field == 3 && root.find-open { findInput.focus(); }
+                else if root.focus-field == 4 { tagAddInput.focus(); }
+            }
+        }
     }
     init => {
+        bodyScroll.content-y = min(root.scroll-y, max(0px, bodyScroll.content-height - bodyScroll.height));
         if root.title-focus-token > 0 && root.title-focus-token != root.seen-focus-token {
             root.seen-focus-token = root.title-focus-token;
             focusTimer.running = true;
+        } else if root.scroll-y > 0px || root.focus-field > 0 {
+            focusTimer.running = true;
         }
+    }
+    changed focus-owner => {
+        if root.focus-owner { focusTimer.running = true; }
     }
     changed title-focus-token => {
         // Single-use: consumed (reset to 0) by whichever path focuses, so a
@@ -185,10 +213,39 @@ export component EditorPane inherits Rectangle {
     changed editor-blur-token => {
         if root.editor-blur-token > 0 && root.editor-blur-token != root.seen-blur-token {
             root.seen-blur-token = root.editor-blur-token;
+            root.focus-field = 0;
             root.blur-requested();
         }
     }
 
+    // The software renderer's TextInput lays out its paragraph when the
+    // text is SET, against the item-tree geometry current at that moment,
+    // and height growth alone does not relayout it (probe r866: a 4768px
+    // box painted only the old 280px worth of lines, wheel dead; the
+    // height-before-body + deferred-reset combination reaches line 200
+    // by wheel, probe r879).
+    // Re-setting the text in the SAME frame (changed handler, Rust-side
+    // height-before-body) still sees the stale tree geometry, so the
+    // reset is deferred one timer tick past the layout pass that installs
+    // the new height.  Cursor byte-offset is saved/restored; programmatic
+    // sets do not fire `edited`.
+    bodyRelayoutTimer := Timer {
+        interval: 20ms;
+        running: false;
+        triggered => {
+            bodyRelayoutTimer.running = false;
+            if root.editor-body != "" && root.mode != 2 && !root.checklist-mode {
+                let cur = bodyInput.cursor-position_byte-offset;
+                let txt = bodyInput.text;
+                bodyInput.text = "";
+                bodyInput.text = txt;
+                bodyInput.set-selection-offsets(cur, cur);
+            }
+        }
+    }
+    changed body-height => {
+        bodyRelayoutTimer.running = true;
+    }
     changed find-open => {
         // The find bar animates 0 -> 38px (150ms); focus() during the
         // collapsed frame silently fails, so re-focus after the animation.
@@ -267,6 +324,7 @@ export component EditorPane inherits Rectangle {
                         spacing: 4px;
                         IconSearch { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; }
                         findInput := TextInput {
+                            changed has-focus => { if self.has-focus { root.focus-field = 3; } else if root.focus-field == 3 { root.focus-field = 0; } }
                             text <=> root.find-query;
                             font-size: 14px;
                             color: Theme.text;
@@ -327,7 +385,10 @@ export component EditorPane inherits Rectangle {
                 }
             }
             bodyScroll := Flickable {
-                width: parent.width - 10px;
+                width: parent.width - root.body-gutter;
+                changed content-y => { if root.focus-owner { root.scroll-y = self.content-y; } }
+                changed content-height => { root.body-gutter = self.content-height > self.height ? 10px : 0px; }
+                changed height => { root.body-gutter = self.content-height > self.height ? 10px : 0px; }
                 height: parent.height;
                 content-width: self.width;
                 // Web: no phantom tail — .editor-body only scrolls when its
@@ -341,7 +402,12 @@ export component EditorPane inherits Rectangle {
                     // pane's left edge even with x: 0 (measured with painted
                     // edge markers), which pushed #tagRow and #editorBody off
                     // the title's column. Nudge the content back in web-exact.
-                    x: Theme.web-exact ? -5px : 0px;
+                    // The -5px compensation matches the Flickable paint
+                    // offset measured at the always-10px-gutter width; with
+                    // the conditional gutter at 0 the offset vanishes and
+                    // the nudge would shift text 5px left of the web's
+                    // (measured: 857 vs web 863 device px, rounds 900).
+                    x: Theme.web-exact && root.body-gutter > 0px ? -5px : 0px;
                     y: 0;
                     width: parent.width;
                     // Web .editor-body padding: 20px 26px (all sides).
@@ -385,6 +451,7 @@ export component EditorPane inherits Rectangle {
                         selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-title;
+                        changed has-focus => { if self.has-focus { root.focus-field = 1; } else if root.focus-field == 1 { root.focus-field = 0; } }
                         edited => { root.content-changed(); }
                         key-pressed(event) => {
                             if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
@@ -455,7 +522,8 @@ export component EditorPane inherits Rectangle {
                 y: root.tag-add-y;
                 width: 90px;
                 height: 24px;
-                TextInput {
+                tagAddInput := TextInput {
+                    changed has-focus => { if self.has-focus { root.focus-field = 4; } else if root.focus-field == 4 { root.focus-field = 0; } }
                     x: 2px;
                     width: parent.width - 2px;
                     height: 100%;
@@ -531,7 +599,12 @@ export component EditorPane inherits Rectangle {
                     bodyInput := TextInput {
                         visible: root.mode != 2 && !root.checklist-mode;
                         width: parent.width - 40px;
-                        height: root.mode == 2 || root.checklist-mode ? 0px : root.body-height;
+                        // Height follows the paragraph's preferred height
+                        // (all laid-out lines), floored at the Rust estimate:
+                        // an explicit-height-only box clips the software
+                        // renderer's paragraph at the height current when
+                        // the text was set (probe r866-r873).
+                        height: root.mode == 2 || root.checklist-mode ? 0px : max(root.body-height, self.preferred-height);
                         single-line: false;
                         wrap: word-wrap;
                         font-size: 14.5px;
@@ -545,6 +618,7 @@ export component EditorPane inherits Rectangle {
                         selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-body;
+                        changed has-focus => { if self.has-focus { root.focus-field = 2; } else if root.focus-field == 2 { root.focus-field = 0; } }
                         edited => { root.content-changed(); }
                         key-pressed(event) => {
                             if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
@@ -592,11 +666,19 @@ export component EditorPane inherits Rectangle {
                                         spacing: 10px;
                                         VerticalLayout { alignment: center; NoteCheckBox { checked: item.checked; toggled => { root.checklist-toggle-item(item.line); } } }
                                         TextInput {
+                                            changed has-focus => { if self.has-focus { root.focus-field = 6; } else if root.focus-field == 6 { root.focus-field = 0; } }
                                             text: item.text;
                                             font-size: 15px;
                                             color: item.checked ? Theme.text-faint : Theme.text;
                                             vertical-alignment: center;
+                                            selection-background-color: Theme.selection-bg;
+                                            selection-foreground-color: Theme.text;
                                             edited => { root.checklist-edit-item(item.line, self.text); }
+                                            key-pressed(event) => {
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                                if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
+                                                reject
+                                            }
                                             horizontal-stretch: 1;
                                         }
                                         IconButton { size: 30px; clicked => { root.checklist-remove-item(item.line); } IconTrash { stroke-color: Theme.icon; preferred-width: 16px; preferred-height: 16px; } }
@@ -607,10 +689,15 @@ export component EditorPane inherits Rectangle {
                                 spacing: 10px;
                                 Rectangle { width: 30px; }
                                 TextInput {
+                                    changed has-focus => { if self.has-focus { root.focus-field = 5; } else if root.focus-field == 5 { root.focus-field = 0; } }
                                     font-size: 13px;
                                     color: Theme.text;
                                     vertical-alignment: center;
+                                    selection-background-color: Theme.selection-bg;
+                                    selection-foreground-color: Theme.text;
                                     key-pressed(event) => {
+                                        if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
+                                        if (event.modifiers.control || event.modifiers.meta) && (event.text == "k" || event.text == "K") { root.search-focus-requested(); return accept; }
                                         if event.text == "\n" { root.checklist-add(self.text); self.text = ""; return accept; }
                                         reject
                                     }
@@ -638,7 +725,7 @@ export component EditorPane inherits Rectangle {
             // in the native layouts; bodyArea is nudged -5px in web-exact and
             // padded 26px, so its text column starts at 21px.
             if root.editor-body == "" && !root.checklist-mode && root.mode != 2 && (Theme.web-exact || root.current-images.length == 0):
-                Text { x: Theme.web-exact ? 21px : 20px; y: Theme.web-exact ? 73px + root.tag-area-height : 10px + root.tag-area-height; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
+                Text { x: Theme.web-exact ? (root.body-gutter > 0px ? 21px : 26px) : 20px; y: Theme.web-exact ? 73px + root.tag-area-height : 10px + root.tag-area-height; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
         // ===== Footer (web .editor-actions) — the web has no action bar =====

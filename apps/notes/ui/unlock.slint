@@ -35,7 +35,7 @@ export component UnlockOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Rectangle {
-                width: min(380px, parent.width - 48px); // web .login-card width
+                width: min(380px, parent.width * 0.9); // web .login-card width/max-width
                 height: card.preferred-height;
                 border-radius: 16px;
                 background: Theme.card-bg;
@@ -118,7 +118,7 @@ export component UnlockOverlay inherits Rectangle {
                                 height: 100%;
                                 text: root.mode == 1 ? "Password" : "New password (min 8 characters)";
                                 font-size: 14.5px;
-                                color: Theme.text-faint;
+                                color: Theme.placeholder;
                                 vertical-alignment: center;
                             }
                         IconButton {
@@ -161,7 +161,7 @@ export component UnlockOverlay inherits Rectangle {
                                     height: 100%;
                                     text: "Confirm new password";
                                     font-size: 15px;
-                                    color: Theme.text-faint;
+                                    color: Theme.placeholder;
                                     vertical-alignment: center;
                                 }
                         }
@@ -171,6 +171,7 @@ export component UnlockOverlay inherits Rectangle {
                         font-size: 12.5px;
                         color: Theme.danger;
                         wrap: word-wrap;
+                        height: 18px;
                     }
                     TextButton {
                         label: root.mode == 1 ? "Unlock" : "Create vault";

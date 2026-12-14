@@ -561,32 +561,48 @@ fn estimate_card_height_px_d(title: &str, preview: &str, clamp_lines: i32, card_
 }
 
 // Web cards show no image strip; image height no longer budgeted.
-fn editor_body_height_px(body: &str, width_px: f32, webexact: bool) -> f32 {
-    // Webexact: .editor-content is a FIXED min-height:280px box (notes.html:97)
-    // - long text scrolls inside the textarea, the box never grows.  The old
-    // estimate fitted lines at a guessed 560px width and clamped at 460px,
-    // which was wrong at any other pane width.
-    if webexact {
-        return 280.0;
+/// Inner text width of the editor pane (CSS px): window minus drawer,
+/// list pane, body padding (52) and the scrollbar reserve (10) - or the
+/// 560px modal card.  Shared by the tag-wrap budget and the body-height
+/// estimator so both measure the same column the text actually wraps in.
+fn editor_text_width(ui: &MainWindow) -> f32 {
+    let win_w = ui.window().size().width as f32 / ui.window().scale_factor().max(0.1);
+    if ui.get_modal_showing() {
+        498.0
+    } else if ui.get_compact() {
+        win_w - 62.0
+    } else {
+        let drawer = if ui.get_sidebar_open() { 264.0 } else { 0.0 };
+        (win_w - drawer - 400.0 - 62.0).max(200.0)
     }
-    // Strict-checklist notes open in checklist mode: the editor renders
-    // 40px rows plus a 36px add-item row, not wrapped text lines — the
-    // line-based estimate clipped the last row into the scroll area.
-    // In web-exact the web editor is always a plain textarea of raw markdown
-    // (notes.html:203), so the checklist sizing never applies there.
+}
+
+fn editor_body_height_px(body: &str, width_px: f32, webexact: bool) -> f32 {
+    // The web's textarea is a min-height:280px box that scrolls INTERNALLY
+    // (notes.html:97); Slint's TextInput does not scroll internally under
+    // the software renderer, so a fixed box clips every line past it
+    // (probe r866: a 200-line note showed ~13 lines, wheel did nothing).
+    // Grow the box to the full estimated text height and let the editor
+    // Flickable scroll instead - same visible result.  The estimate runs
+    // one line + slack tall so estimation error cannot clip the last line.
     if !webexact && is_strict_checklist(body) {
         let items = parse_checklist_items(body).len().max(1);
-        return (items as f32 * 44.0 + 46.0).clamp(140.0, 460.0);
+        return (items as f32 * 44.0 + 46.0).max(140.0);
     }
-    let cpl = ((width_px - 40.0) / 7.3).floor().max(24.0);
+    let cpl = (width_px / 7.3).floor().max(24.0);
     let mut lines = 0usize;
     for line in body.lines() {
         lines += ((line.chars().count().max(1) as f32) / cpl).ceil() as usize;
     }
     let lines = lines.max(1);
-    // Web .editor-content has min-height:280px (notes.html:97).
+    // Pitch: webexact 14.5px x 1.362 (Noto natural) x 1.18 = 23.3;
+    // native layouts use line-height-factor 1.4 -> 27.6 (editor.slint).
+    let pitch = if webexact { 23.2 } else { 27.6 };
     let min_h = if webexact { 280.0 } else { 90.0 };
-    (10.0 + lines as f32 * 23.2).clamp(min_h, 460.0)
+    // Slack scales with line count: the 7.3px/char estimate drifts on
+    // wide-glyph runs, and a shortfall clips the tail unreachable.
+    let slack = ((lines / 12).max(1)) as f32;
+    (12.0 + (lines as f32 + slack) * pitch).max(min_h)
 }
 
 fn styled_markdown(text: &str) -> slint::StyledText {
@@ -1718,7 +1734,7 @@ fn suggestions_for_body(state: &AppState, body: &str) -> Vec<String> {
 fn editor_body_changed(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
     let body: String = ui.get_editor_body().into();
     ui.set_word_count(word_count(&body));
-    ui.set_editor_body_height(editor_body_height_px(&body, 560.0, state.borrow().prefs.layout == "webexact"));
+    ui.set_editor_body_height(editor_body_height_px(&body, editor_text_width(ui), state.borrow().prefs.layout == "webexact"));
     ui.set_editor_markdown(styled_markdown(&body));
     ui.set_checklist_items(ModelRc::new(VecModel::from(parse_checklist_items(&body))));
     let links: Vec<SharedString> = parse_wiki_links(&body).into_iter().map(shared).collect();
@@ -1745,7 +1761,7 @@ fn editor_body_changed(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
             // unchanged and an unconditional stamp overwrote the freshly
             // selected note's save_state=0.
             let still = st3.borrow().editor_note_id == target_id && st3.borrow().current_id == target_id;
-            if still {
+            if still && !ui3.get_app_locked() {
                 // save-state 2 = Saved (green), 3 = Error (faint) - notes.html:502-505.
                 ui3.set_save_state(if ok { 2 } else { 3 });
                 ui3.set_edited_label(shared(edited_label(chrono::Utc::now())));
@@ -2250,16 +2266,7 @@ fn set_editor_tags_packed(ui: &MainWindow, tags: &[String]) {
     // 10px scrollbar reserve and its 52px side padding.  The old fixed
     // 508px assumed the 560px modal card and packed chips off-edge in the
     // ~374px split pane at the preferred window size.
-    let win_w = ui.window().size().width as f32 / ui.window().scale_factor().max(0.1);
-    let budget = if ui.get_modal_showing() {
-        // Modal editor card is 560px wide: budget = card - side padding.
-        508.0
-    } else if ui.get_compact() {
-        win_w - 62.0
-    } else {
-        let drawer = if ui.get_sidebar_open() { 264.0 } else { 0.0 };
-        (win_w - drawer - 400.0 - 62.0).max(200.0)
-    };
+    let budget = editor_text_width(ui);
     let mut xs: Vec<f32> = Vec::new();
     let mut ys: Vec<f32> = Vec::new();
     let mut x = 0.0f32;
@@ -2294,8 +2301,12 @@ fn set_editor_tags_packed(ui: &MainWindow, tags: &[String]) {
 
 fn apply_to_editor(state: &Rc<RefCell<AppState>>, ui: &MainWindow, note: &ycore::model::Note) {
     ui.set_editor_title(note.title.clone().into());
+    // Height BEFORE body: the software renderer's TextInput lays out text
+    // at set-time within its then-current height and does not repaint
+    // lines beyond it when the box later grows (probe r866-r869: a
+    // 4768px box still painted only the old 280px worth of lines).
+    ui.set_editor_body_height(editor_body_height_px(&note.body, editor_text_width(ui), state.borrow().prefs.layout == "webexact"));
     ui.set_editor_body(note.body.clone().into());
-    ui.set_editor_body_height(editor_body_height_px(&note.body, 560.0, state.borrow().prefs.layout == "webexact"));
     set_editor_tags_packed(ui, &note.tags);
     ui.set_editor_pinned(note.pinned);
     ui.set_editor_favorite(note.favorite);
@@ -2656,10 +2667,15 @@ pub fn run_ui() -> anyhow::Result<()> {
             }
             // Pure window resizes never change the 400px list pane, so
             // board-metrics does not fire - but the editor pane width (and
-            // with it the tag-wrap budget) does.  Repack only.
+            // with it the tag-wrap budget and body wrap) does.
             let cur_tags: Vec<String> = ui2.get_editor_tags().iter().map(|s| s.to_string()).collect();
             if !cur_tags.is_empty() || ui2.get_has_note() {
                 set_editor_tags_packed(&ui2, &cur_tags);
+            }
+            if ui2.get_has_note() {
+                let body_now: String = ui2.get_editor_body().into();
+                let webexact_now = st.borrow().prefs.layout == "webexact";
+                ui2.set_editor_body_height(editor_body_height_px(&body_now, editor_text_width(&ui2), webexact_now));
             }
         });
     }
@@ -3411,6 +3427,12 @@ pub fn run_ui() -> anyhow::Result<()> {
                 ui2.set_editor_checklist_mode(false);
                 ui2.set_editor_mode(0);
                 ui2.set_editor_more_popover_open(false);
+                ui2.set_modal_showing(false);
+                ui2.set_timestamps_open(false);
+                ui2.set_doodle_open(false);
+                ui2.set_image_preview_open(false);
+                ui2.set_show_markdown_guide(false);
+                ui2.set_new_folder_open(false);
             } else {
                 // Switching OUT restores the stored native UI prefs now, not
                 // only at restart (they were overridden while in webexact).
@@ -3436,7 +3458,7 @@ pub fn run_ui() -> anyhow::Result<()> {
             if idx == 6 {
                 if let Some(cur) = st.borrow().current_id {
                     if let Some(note) = get_from_state(&st.borrow(), cur) {
-                        ui2.set_editor_body_height(editor_body_height_px(&note.body, 560.0, true));
+                        ui2.set_editor_body_height(editor_body_height_px(&note.body, editor_text_width(&ui2), true));
                     }
                 }
             }
