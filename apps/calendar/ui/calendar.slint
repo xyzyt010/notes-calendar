@@ -100,6 +100,11 @@ export component MainWindow inherits Window {
     // button was a rounded square of the wrong hue with the wrong hover fill.
     init => { Theme.web-exact = true; }
     in-out property <bool> dark: true;
+    private property <bool> tip-show: false;
+    private property <string> tip-text: "";
+    private property <length> tip-x: 0px;
+    private property <length> tip-y: 0px;
+    private property <length> side-gutter: 0px;
     private property <bool> today-pointer-focused: false;
     private property <bool> today-fs-focused: todayFs.has-focus;
     changed today-fs-focused => { if !root.today-fs-focused { root.today-pointer-focused = false; } }
@@ -225,6 +230,10 @@ export component MainWindow inherits Window {
     // holds focus until the gate unmounts, after which (Ctrl|Meta)+N would
     // be dead until a click.
     changed signed-in => { if root.signed-in { focusRegainTimer.running = true; } }
+    // Same handback after the dialog closes: its focused title field is
+    // destroyed with it, and without this Ctrl+N is dead until a click
+    // (probe r909: second Ctrl+N after Create did nothing).
+    changed show-dialog => { if !root.show-dialog { focusRegainTimer.running = true; } }
     focusRegainTimer := Timer {
         interval: 80ms;
         running: false;
@@ -294,6 +303,8 @@ export component MainWindow inherits Window {
 
                         hamburgerBtn := IconButton {
                             size: 40px;
+                            tooltip: "Toggle sidebar";
+                            tooltip-requested(show_, text_, cx_, ty_) => { root.tip-show = show_; root.tip-text = text_; root.tip-x = cx_; root.tip-y = ty_; }
                             clicked => { root.toggle-sidebar(); }
                             // calendar.html:196 - three 16-unit strokes at
                             // y 7/12/17, width 2, round caps.  The Material
@@ -451,7 +462,7 @@ export component MainWindow inherits Window {
                                 y: 1px;
                                 border-radius: 19px;
                                 border-width: createFs.has-focus && !root.create-pointer-focused ? 1px : 0px;
-                                border-color: Theme.accent;
+                                border-color: Theme.on-accent;
                                 // web .create-btn:hover { filter:brightness(1.08) }
                                 // over .13s - the notes app emulates the same rule
                                 // for .newbtn with #bcdbff; the calendar button was flat.
@@ -484,6 +495,8 @@ export component MainWindow inherits Window {
                         // the web's last topbar child: #logoutBtn.
                         logoutBtn := IconButton {
                             size: 40px;
+                            tooltip: "Sign out";
+                            tooltip-requested(show_, text_, cx_, ty_) => { root.tip-show = show_; root.tip-text = text_; root.tip-x = cx_; root.tip-y = ty_; }
                             clicked => { root.logout(); }
                             // calendar.html:39 - 19x19
                             WebIconLogout { stroke-color: Theme.icon; preferred-width: 19px; preferred-height: 19px; }
@@ -530,6 +543,9 @@ export component MainWindow inherits Window {
                         sideLayout := VerticalLayout {
                             spacing: 0px;
                         sideScroll := Flickable {
+                            width: parent.width - root.side-gutter;
+                            changed content-height => { root.side-gutter = self.content-height > self.height ? 10px : 0px; }
+                            changed height => { root.side-gutter = self.content-height > self.height ? 10px : 0px; }
                             vertical-stretch: 1;
                             content-width: self.width;
                             content-height: sideCol.preferred-height;
@@ -581,8 +597,8 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center;
                                             horizontal-stretch: 1;
                                         }
-                                        IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(-1); } WebIconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
-                                        IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(1); } WebIconChevronRight { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } }
+                                        VerticalLayout { alignment: center; IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(-1); } WebIconChevronLeft { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } } }
+                                        VerticalLayout { alignment: center; IconButton { size: 26px; instant: true; clicked => { root.mini-month-nav(1); } WebIconChevronRight { stroke-color: Theme.text-dim; preferred-width: 14px; preferred-height: 14px; } } }
                                     }
                                     // weekday header (web .mini-wd: margin 2px 0 2px, single letters)
                                     HorizontalLayout {
@@ -793,10 +809,11 @@ export component MainWindow inherits Window {
                             // away with the content; here it stays pinned -
                             // accepted micro-divergence in that state only.
                             // Padding replicates sideCol 12px + the note own 10px.
-                            VerticalLayout {
+                            sideNoteBlock := VerticalLayout {
                                 spacing: 0px;
                                 padding-left: 12px;
                                 padding-right: 12px;
+                                padding-bottom: 12px;
 Divider {}
                             HorizontalLayout {
                                 padding-left: 10px;
@@ -814,15 +831,17 @@ Divider {}
                         Rectangle {
                             x: parent.width - 10px;
                             width: 10px;
-                            // Track spans the Flickable only (the side-note
-                            // block below it is not part of the scroll area).
-                            height: sideScroll.height;
+                            // Track spans the Flickable PLUS the pinned
+                            // side-note block (Chrome's lane is the whole
+                            // sidebar height; the note itself stays pinned
+                            // in the native - accepted divergence).
+                            height: sideScroll.height + sideNoteBlock.preferred-height;
                             visible: sideScroll.content-height > sideScroll.height;
                             Rectangle {
                                 width: 10px;
-                                height: min(parent.height, parent.height * sideScroll.height / sideScroll.content-height);
+                                height: min(parent.height, parent.height * parent.height / (sideScroll.content-height + sideNoteBlock.preferred-height));
                                 y: max(0px, min(parent.height - self.height,
-                                    -sideScroll.content-y / max(1px, sideScroll.content-height - sideScroll.height) * (parent.height - self.height)));
+                                    -sideScroll.content-y * parent.height / (sideScroll.content-height + sideNoteBlock.preferred-height)));
                                 border-radius: 5px;
                                 background: Theme.surface-3;
                             }
@@ -1014,6 +1033,29 @@ Divider {}
             error: root.login-error;
             sign-in => { root.sign-in(); }
             pass-changed => { root.login-pass-changed(); }
+        }
+
+    // Root-level tooltip surface (see IconButton.tooltip-requested): last
+    // child so it paints above the main row and the dialog scrim alike.
+    if root.tip-show && root.tip-text != "":
+        Rectangle {
+            x: max(4px, min(root.width - self.width - 4px, root.tip-x - self.width / 2));
+            y: root.tip-y;
+            width: tipLabel.preferred-width + 16px;
+            height: 24px;
+            border-radius: 4px;
+            background: Theme.surface-3;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    tipLabel := Text { text: root.tip-text; font-size: 11px; color: Theme.text; wrap: no-wrap; }
+                }
+            }
         }
     }
 }

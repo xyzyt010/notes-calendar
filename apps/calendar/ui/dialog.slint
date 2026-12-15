@@ -79,13 +79,12 @@ component Field inherits Rectangle {
         width: parent.width - 24px - (root.glyph == 0 ? 0px : 22px);
         height: parent.height;
         read-only: root.read-only || !root.enabled;
-        // NOTE: ti.enabled must stay TRUE.  With enabled:false the input
-        // becomes hit-transparent and clicks fall through the card to the
-        // scrim, cancelling the dialog (probe r859/r861/r862 - the overlay
-        // TouchArea inside the Flickable does not contain them either).
-        // Disabled-ness is instead: read-only (above), no focus ring
-        // (gated below), overlay absorber (end of Field).  The only
-        // residual vs the web's disabled inputs is an invisible Tab stop.
+        // Disabled fields are truly disabled (no Tab stop, like the web):
+        // the absorber at the end of Field catches their clicks, and the
+        // card-level absorber behind modalScroll is the backstop - the
+        // r859 fall-through that forced enabled:true is contained twice
+        // over now (re-probed in v1.1.79).
+        enabled: root.enabled && !root.read-only;
         font-size: 13px;
         color: root.enabled ? Theme.text : Theme.placeholder;
         vertical-alignment: center;
@@ -146,6 +145,18 @@ component Field inherits Rectangle {
             preferred-width: 15px;
             preferred-height: 15px;
             stroke-color: #1c1e1e;
+        }
+
+    // Glyph strip: the web's whole input incl. the picker indicator is
+    // clickable; the glyphs paint over the input's right 22px, so that
+    // zone gets a focus target.  (The CALENDAR select's own TouchArea in
+    // calRow is declared later and stays on top for glyph 3.)
+    if root.glyph != 0 && root.enabled:
+        TouchArea {
+            x: parent.width - 34px;
+            width: 34px;
+            height: 100%;
+            clicked => { ti.focus(); }
         }
 
     // Disabled (START/END under ALL DAY): an enabled:false TextInput is
@@ -235,7 +246,7 @@ component ModalBtn inherits Rectangle {
     horizontal-stretch: 0;
     border-radius: 12px;
     border-width: fs.has-focus && !root.pointer-focused ? 1px : 0px;
-    border-color: Theme.accent;
+    border-color: root.primary ? Theme.on-accent : Theme.accent;
     background: root.primary ? Theme.accent
         : root.danger ? #f2b8b5
         : Theme.surface-2;
@@ -309,6 +320,8 @@ export component EventDialog inherits Rectangle {
     private property <bool> check-fs-focused: checkFs.has-focus;
     changed check-fs-focused => { if !root.check-fs-focused { root.check-pointer-focused = false; } }
     private property <bool> cal-pointer-focused: false;
+    private property <bool> calrow-pointer-focused: false;
+    private property <length> dlg-gutter: 0px;
     private property <bool> cal-fs-focused: calFs.has-focus;
     changed cal-fs-focused => { if !root.cal-fs-focused { root.cal-pointer-focused = false; } }
 
@@ -366,7 +379,9 @@ export component EventDialog inherits Rectangle {
         // at short window heights the card scrolls instead of clipping its
         // action row off-window (the native clipped it unreachable).
         modalScroll := Flickable {
-            width: 100%;
+            width: parent.width - root.dlg-gutter;
+            changed content-height => { root.dlg-gutter = self.content-height > self.height ? 10px : 0px; }
+            changed height => { root.dlg-gutter = self.content-height > self.height ? 10px : 0px; }
             height: 100%;
             content-width: self.width;
             content-height: layout.preferred-height;
@@ -542,6 +557,17 @@ export component EventDialog inherits Rectangle {
                             if event.text == "\n" || event.text == " " {
                                 root.cal-pointer-focused = false;
                                 if root.calendars.length > 0 { root.calendar-pop-open = !root.calendar-pop-open; }
+                                return accept;
+                            }
+                            // Arrow keycodes are private-use F700/F701 in
+                            // slint-common's key_codes (measured: \u{2193}
+                            // never matched on the X11/winit backend).
+                            if (event.text == "\u{f701}" || event.text == "\u{2193}") && root.calendars.length > 0 {
+                                root.selected-calendar = min(root.calendars.length - 1, max(root.selected-calendar + 1, 0));
+                                return accept;
+                            }
+                            if (event.text == "\u{f700}" || event.text == "\u{2191}") && root.calendars.length > 0 {
+                                root.selected-calendar = max(0, root.selected-calendar - 1);
                                 return accept;
                             }
                             reject
@@ -721,10 +747,21 @@ export component EventDialog inherits Rectangle {
                         Rectangle {
                             height: 36px;
                             border-radius: 8px;
+                            border-width: calRowFs.has-focus && !root.calrow-pointer-focused ? 1px : 0px;
+                            border-color: Theme.accent;
                             background: calTa.has-hover ? Theme.surface-3 : transparent;
+                            calRowFs := FocusScope {
+                                width: 100%;
+                                height: 100%;
+                                changed has-focus => { if !self.has-focus { root.calrow-pointer-focused = false; } }
+                                key-pressed(event) => {
+                                    if event.text == "\n" || event.text == " " { root.calrow-pointer-focused = false; root.calendar-pop-open = false; root.calendar-picked(i); return accept; }
+                                    reject
+                                }
+                            }
                             calTa := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { root.calendar-pop-open = false; root.calendar-picked(i); }
+                                clicked => { root.calrow-pointer-focused = true; calRowFs.focus(); root.calendar-pop-open = false; root.calendar-picked(i); }
                             }
                             HorizontalLayout {
                                 padding-left: 10px;

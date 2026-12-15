@@ -5,7 +5,7 @@ import {
     IconGhost, IconLock, IconEye, IconEyeOff, IconBrand,
 } from "../../shared-ui/icons.slint";
 import {
-    IconButton, TextButton,
+    IconButton,
 } from "../../shared-ui/components.slint";
 
 export component UnlockOverlay inherits Rectangle {
@@ -14,6 +14,15 @@ export component UnlockOverlay inherits Rectangle {
     in-out property <string> confirm: "";
     in-out property <string> error: "";
     in-out property <bool> show-password: false;
+    private property <bool> caret-on: true;
+    caretBlink := Timer {
+        interval: 530ms;
+        running: true;
+        triggered => { root.caret-on = !root.caret-on; }
+    }
+    private property <length> pass-caret-x: 0px;
+    private property <length> confirm-caret-x: 0px;
+    private property <bool> unlock-pointer-focused: false;
 
     callback unlock();
     callback create-vault();
@@ -23,7 +32,15 @@ export component UnlockOverlay inherits Rectangle {
     height: 100%;
     background: Theme.bg;
 
-    changed password => { if root.error != "" { root.error = ""; } }
+    // Same fixed-footprint glow as the login card (v1.1.79).
+    Image {
+        x: (parent.width - 1229px) / 2;
+        y: 0px;
+        width: 1229px;
+        height: 691px;
+        source: @image-url("../../../assets/login-glow.png");
+        image-fit: fill;
+    }
 
     // The ancestor FocusScope grabs keys at init; without this the field
     // never takes focus and first-frame typing goes nowhere (login does
@@ -47,7 +64,7 @@ export component UnlockOverlay inherits Rectangle {
                 card := VerticalLayout {
                     padding-left: 34px;
                     padding-right: 34px;
-                    padding-top: 36px;
+                    padding-top: 34.4px;
                     padding-bottom: 36px; // web .login-card padding 36px 34px
                     spacing: 0px;
                     alignment: center;
@@ -63,6 +80,8 @@ export component UnlockOverlay inherits Rectangle {
                                 IconGhost { stroke-color: Theme.accent; preferred-width: 55.9px; preferred-height: 55.9px; }
                         }
                     }
+                    Rectangle { height: 5px; }
+                    Rectangle { height: 10.9px; }
                     // Web .login-card h1: 24px/600/-0.3px in a 33px line box.
                     Text {
                         text: root.mode == 1 ? "Unlock" : "Create your vault";
@@ -93,7 +112,16 @@ export component UnlockOverlay inherits Rectangle {
                         border-width: 1px;
                         border-color: passwordInput.has-focus ? Theme.accent : transparent;
                         animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        Rectangle {
+                            x: 16.5px + root.pass-caret-x;
+                            y: (parent.height - 21px) / 2;
+                            width: 0.8px;
+                            height: 21px;
+                            background: Theme.text;
+                            visible: passwordInput.has-focus && root.caret-on;
+                        }
                         passwordInput := TextInput {
+                            cursor-position-changed(pos) => { root.pass-caret-x = pos.x; }
                             x: 14px;
                             width: parent.width - 54px;
                             height: 100%;
@@ -134,17 +162,27 @@ export component UnlockOverlay inherits Rectangle {
                     }
                     if root.mode == 0:
                         Rectangle {
-                            height: 52px;
+                            height: 44px;
                             border-radius: 12px;
-                            background: transparent;
+                            background: Theme.surface-2;
                             border-width: 1px;
-                            border-color: confirmInput.has-focus ? Theme.icon : Theme.border;
+                            border-color: confirmInput.has-focus ? Theme.accent : transparent;
+                            animate border-color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                            Rectangle {
+                                x: 16.5px + root.confirm-caret-x;
+                                y: (parent.height - 21px) / 2;
+                                width: 0.8px;
+                                height: 21px;
+                                background: Theme.text;
+                                visible: confirmInput.has-focus && root.caret-on;
+                            }
                             confirmInput := TextInput {
-                                x: 17px;
-                                width: parent.width - 34px;
+                                cursor-position-changed(pos) => { root.confirm-caret-x = pos.x; }
+                                x: 14px;
+                                width: parent.width - 28px;
                                 height: 100%;
                                 input-type: root.show-password ? InputType.text : InputType.password;
-                                font-size: 15px;
+                                font-size: 14.5px;
                                 color: Theme.text;
                                 vertical-alignment: center;
                                 selection-background-color: Theme.selection-bg;
@@ -156,29 +194,55 @@ export component UnlockOverlay inherits Rectangle {
                             }
                             if root.confirm == "":
                                 Text {
-                                    x: 17px;
-                                    width: parent.width - 34px;
+                                    x: 14px;
+                                    width: parent.width - 28px;
                                     height: 100%;
                                     text: "Confirm new password";
-                                    font-size: 15px;
+                                    font-size: 14.5px;
                                     color: Theme.placeholder;
                                     vertical-alignment: center;
                                 }
                         }
-                    // Web .auth-error reserves 18px; keep the card stable when empty.
+                    // Web .auth-error: margin-top 10px, min-height 18px, centred.
+                    Rectangle { height: 10px; }
                     Text {
                         text: root.error;
                         font-size: 12.5px;
                         color: Theme.danger;
                         wrap: word-wrap;
+                        horizontal-alignment: center;
                         height: 18px;
                     }
-                    TextButton {
-                        label: root.mode == 1 ? "Unlock" : "Create vault";
-                        accent: true;
-                        btn-h: 44px;
-                        clicked => {
-                            if root.mode == 1 { root.unlock(); } else { root.create-vault(); }
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        border-width: unlockFs.has-focus && !root.unlock-pointer-focused ? 1px : 0px;
+                        border-color: Theme.on-accent;
+                        background: unlockTa.has-hover ? #bcdbff : Theme.accent;
+                        animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
+                        unlockFs := FocusScope {
+                            width: 100%;
+                            height: 100%;
+                            changed has-focus => { if !self.has-focus { root.unlock-pointer-focused = false; } }
+                            key-pressed(event) => {
+                                if event.text == "\n" || event.text == " " { root.unlock-pointer-focused = false; if root.mode == 1 { root.unlock(); } else { root.create-vault(); } return accept; }
+                                reject
+                            }
+                        }
+                        unlockTa := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.unlock-pointer-focused = true; unlockFs.focus(); if root.mode == 1 { root.unlock(); } else { root.create-vault(); } }
+                        }
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.mode == 1 ? "Unlock" : "Create vault";
+                            font-size: 14.5px;
+                            font-weight: 700;
+                            color: unlockTa.has-hover ? #0c3677 : Theme.on-accent;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            animate color { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         }
                     }
                     if root.mode == 1:

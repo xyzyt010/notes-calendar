@@ -234,6 +234,28 @@ export component IconButton inherits Rectangle {
     // calendar.html:58-60, has the hover colour and no transition).
     in property <bool> instant: false;
     callback clicked();
+    // Chrome title= tooltips: the button only EMITS (show, text, centre-x,
+    // top-y) after a 600ms hover; the OWNER paints the tip as its last
+    // child, because an in-button tip paints under later siblings (the
+    // topbar's main row covered it - measured in v1.1.78's first attempt).
+    in property <string> tooltip: "";
+    callback tooltip-requested(bool, string, length, length);
+    private property <bool> tip-shown: false;
+    private property <bool> tip-hover: ta.has-hover;
+    changed tip-hover => {
+        if !root.tip-hover && root.tip-shown {
+            root.tip-shown = false;
+            root.tooltip-requested(false, "", 0px, 0px);
+        }
+    }
+    tipTimer := Timer {
+        interval: 600ms;
+        running: root.tooltip != "" && ta.has-hover && !root.tip-shown;
+        triggered => {
+            root.tip-shown = true;
+            root.tooltip-requested(true, root.tooltip, root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height + 6px);
+        }
+    }
 
     width: size;
     height: size;
@@ -504,6 +526,8 @@ export component SearchBar inherits Rectangle {
     }
 
     private property <bool> caret-on: true;
+    private property <length> caret-x: 0px;
+    changed input-focused => { if root.input-focused { root.caret-on = true; } }
     caretBlink := Timer {
         interval: 530ms;
         running: true;
@@ -554,6 +578,7 @@ export component SearchBar inherits Rectangle {
             selection-background-color: Theme.selection-bg;
             selection-foreground-color: Theme.text;
             single-line: true;
+            cursor-position-changed(pos) => { root.caret-x = pos.x; }
             edited => { root.submitted(); }
             key-pressed(event) => {
                 if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
@@ -568,16 +593,16 @@ export component SearchBar inherits Rectangle {
 
     }
 
-    // Slint 1.18 TextInput exposes cursor-position-byte-offset but no
-    // cursor x, so position tracking is unavailable; show the caret at
-    // the origin only (the focused-empty state the captures exercise).
+    // Caret follows the cursor via cursor-position-changed(pos.x) - the
+    // earlier "origin only" gate deleted the caret on the first typed
+    // character, which the web never does.
     Rectangle {
-        x: 44px;
+        x: 44px + root.caret-x;
         y: 11.5px;
         width: 0.8px;
         height: 19px;
         background: Theme.text;
-        visible: input.has-focus && root.caret-on && root.text == "";
+        visible: input.has-focus && root.caret-on;
     }
 
     // Web .search .kbd is absolutely positioned (left:504px / right:14px,
@@ -739,7 +764,7 @@ export component CardActions inherits HorizontalLayout {
                         size: root.act-size;
                         plain: true;
                         opacity: (root.pinned || root.actions-visible) ? 1.0 : 0.0;
-                        clicked => { if root.actions-visible { root.pin-toggled(); } }
+                        clicked => { if root.pure-web || root.actions-visible { root.pin-toggled(); } }
                         if root.pinned:
                             WebIconPin { round-caps: false; round-joins: false; stroke-color: Theme.accent; preferred-width: root.act-ico; preferred-height: root.act-ico; }
                         if !root.pinned:
@@ -1418,7 +1443,7 @@ export component TextButton inherits Rectangle {
                 ? (ta.has-hover ? (Theme.dark ? #2A2B2D : #F1F3F4) : (Theme.dark ? #1F1F1F : #FFFFFF))
                 : (ta.has-hover ? Theme.surface-3 : Theme.surface-2));
     border-width: fs.has-focus && !root.pointer-focused ? 1px : (root.emphasis ? 1px : 0px);
-    border-color: fs.has-focus && !root.pointer-focused ? Theme.accent : Theme.border;
+    border-color: fs.has-focus && !root.pointer-focused ? (root.accent ? Theme.on-accent : Theme.accent) : Theme.border;
     animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
 
     private property <bool> pointer-focused: false;

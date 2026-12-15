@@ -487,11 +487,11 @@ fn build_day_columns(
     }
     // Week strip flex-wrap packing (calendar.html:130): Slint layouts cannot
     // wrap, so rows are precomputed here with estimated chip widths
-    // (10px/600 Noto Sans averages ~6.3px/char + 12px chip padding; the
+    // (per-glyph advances for 10px/600 Noto Sans + 12px chip padding; the
     // ALL DAY label + gap reserve 58px on the first row, further rows start
-    // at the strip's left padding edge).  Estimates can drift a few px from
-    // the web at wrap boundaries - the alternative (one row, chips clipped
-    // off the right edge) is strictly worse.
+    // at the strip's left padding edge).  Estimates can still drift a few
+    // px from the web at wrap boundaries - the alternative (one row, chips
+    // clipped off the right edge) is strictly worse.
     let mut allday_height = 36.0f32;
     if days.len() > 1 && !all_day.is_empty() {
         let budget = strip_budget.max(120.0);
@@ -500,7 +500,18 @@ fn build_day_columns(
         let mut row_start = 58.0f32;
         let mut rows = 1i32;
         for chip in all_day.iter_mut() {
-            let w = chip.title.chars().count() as f32 * 6.3 + 12.0;
+            let w: f32 = chip.title.chars().map(|c| match c {
+                ' ' => 2.8,
+                'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' => 3.0,
+                'I' => 3.2,
+                'f' | 't' | 'r' => 3.4,
+                'm' | 'M' => 8.8,
+                'w' => 7.8,
+                'W' => 9.6,
+                '0'..='9' => 5.6,
+                'A'..='Z' => 6.9,
+                _ => 5.4,
+            }).sum::<f32>() + 12.0;
             if x + w > budget && x > row_start {
                 x = 0.0;
                 row_start = 0.0;

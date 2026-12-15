@@ -26,6 +26,8 @@ export component LoginOverlay inherits Rectangle {
     private property <bool> signin-pointer-focused: false;
     private property <bool> signin-fs-focused: signinFs.has-focus;
     changed signin-fs-focused => { if !root.signin-fs-focused { root.signin-pointer-focused = false; } }
+    private property <length> user-caret-x: 0px;
+    private property <length> pass-caret-x: 0px;
 
     callback sign-in();
     callback forgot();
@@ -61,10 +63,13 @@ export component LoginOverlay inherits Rectangle {
     // peak 39/255, glow colour #0b326e exactly, and the composite reproduces
     // Chrome's own pixels to within 1.24/255 (0.000% of pixels off by >2).
     Image {
-        x: 0px;
+        // Natural size (1536x864 asset = 1229x691 CSS at the 1.25 capture
+        // scale): the web's 900x500 ellipse keeps its footprint at any
+        // window size; stretching to 100% distorted it elsewhere.
+        x: (parent.width - 1229px) / 2;
         y: 0px;
-        width: 100%;
-        height: 100%;
+        width: 1229px;
+        height: 691px;
         source: @image-url("../../../assets/login-glow.png");
         image-fit: fill;
     }
@@ -146,7 +151,7 @@ export component LoginOverlay inherits Rectangle {
                         // #username is autofocus, so the login gate shows it from
                         // the very first frame.
                         caret := Rectangle {
-                            x: 17.5px;              // web .login-card input padding: 0 14px
+                            x: 17.5px + root.user-caret-x;              // web .login-card input padding: 0 14px
                             y: (parent.height - 21px) / 2;
                             width: 0.8px;
                             height: 21px;
@@ -165,6 +170,7 @@ export component LoginOverlay inherits Rectangle {
                             // at position 0 (measured: the caret sits at the
                             // input's text origin, before "admin"), so match it.
                             init => { userInput.set-selection-offsets(0, 0); }
+                            cursor-position-changed(pos) => { root.user-caret-x = pos.x; }
                             text <=> root.username;
                             // The card is a <form>: Enter in either field submits
                             // (an empty password then shows the error) - the
@@ -201,7 +207,7 @@ export component LoginOverlay inherits Rectangle {
                         // face measures that width (a Text laid out in a plain
                         // Rectangle takes its natural width).
                         passCaret := Rectangle {
-                            x: 16.5px + root.pass-caret-off;
+                            x: 16.5px + root.pass-caret-x;
                             y: (parent.height - 21px) / 2;
                             width: 0.8px;
                             height: 21px;
@@ -225,6 +231,7 @@ export component LoginOverlay inherits Rectangle {
                             vertical-alignment: center;
                             selection-background-color: Theme.selection-bg;
                             selection-foreground-color: Theme.text;
+                            cursor-position-changed(pos) => { root.pass-caret-x = pos.x; }
                             text <=> root.password;
                             key-pressed(event) => {
                                 if event.text == "\n" { root.sign-in(); return accept; }
@@ -249,7 +256,7 @@ export component LoginOverlay inherits Rectangle {
                         height: 44px;
                         border-radius: 12px;
                         border-width: signinFs.has-focus && !root.signin-pointer-focused ? 1px : 0px;
-                        border-color: Theme.accent;
+                        border-color: Theme.on-accent;
                         background: root.sign-hover ? #bcdbff : Theme.accent;
                         animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
                         signinFs := FocusScope {

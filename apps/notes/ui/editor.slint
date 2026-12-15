@@ -49,7 +49,20 @@ export component EditorPane inherits Rectangle {
     // back guarded by focus-owner (the hidden modal instance must not
     // clamp the shared value at its own geometry).
     in-out property <length> scroll-y: 0px;
-    in-out property <int> focus-field: 0;   // 0 none · 1 title · 2 body · 3 find · 4 tag · 5 checklist-add · 6 checklist-item
+    in-out property <int> focus-field: 0;
+    // Fake carets (the software TextInput draws none): cursor x/y come from
+    // cursor-position-changed(pos) - pos.x/pos.y are exact glyph positions.
+    private property <bool> caret-on: true;
+    caretBlink := Timer {
+        interval: 530ms;
+        running: true;
+        triggered => { root.caret-on = !root.caret-on; }
+    }
+    private property <length> title-caret-x: 0px;
+    private property <length> body-caret-x: 0px;
+    private property <length> body-caret-y: 0px;
+    private property <length> tag-caret-x: 0px;
+    private property <length> find-caret-x: 0px;   // 0 none · 1 title · 2 body · 3 find · 4 tag · 5 checklist-add · 6 checklist-item
     // Tag-row packing (web flex-wrap:wrap - Slint layouts cannot wrap, so
     // Rust precomputes chip positions with estimated widths).
     in property <[length]> tag-pos-x: [];
@@ -324,7 +337,8 @@ export component EditorPane inherits Rectangle {
                         spacing: 4px;
                         IconSearch { stroke-color: Theme.icon; preferred-width: 18px; preferred-height: 18px; }
                         findInput := TextInput {
-                            changed has-focus => { if self.has-focus { root.focus-field = 3; } else if root.focus-field == 3 { root.focus-field = 0; } }
+                            changed has-focus => { if self.has-focus { root.focus-field = 3; root.caret-on = true; } else if root.focus-field == 3 { root.focus-field = 0; } }
+                            cursor-position-changed(pos) => { root.find-caret-x = pos.x; }
                             text <=> root.find-query;
                             font-size: 14px;
                             color: Theme.text;
@@ -354,6 +368,14 @@ export component EditorPane inherits Rectangle {
                         IconButton { size: 28px; clicked => { root.find-previous(); } IconChevronUp { stroke-color: Theme.text-dim; preferred-width: 16px; preferred-height: 16px; } }
                         IconButton { size: 28px; clicked => { root.find-next(); } IconChevronDown { stroke-color: Theme.text-dim; preferred-width: 16px; preferred-height: 16px; } }
                         IconButton { size: 28px; clicked => { root.close-find(); } IconX { stroke-color: Theme.text-dim; preferred-width: 16px; preferred-height: 16px; } }
+                    }
+                    Rectangle {
+                        x: findInput.x + root.find-caret-x;
+                        y: 9.5px;
+                        width: 0.8px;
+                        height: 19px;
+                        background: Theme.text;
+                        visible: findInput.has-focus && root.caret-on;
                     }
                 }
                 }
@@ -451,7 +473,8 @@ export component EditorPane inherits Rectangle {
                         selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-title;
-                        changed has-focus => { if self.has-focus { root.focus-field = 1; } else if root.focus-field == 1 { root.focus-field = 0; } }
+                        changed has-focus => { if self.has-focus { root.focus-field = 1; root.caret-on = true; } else if root.focus-field == 1 { root.focus-field = 0; } }
+                        cursor-position-changed(pos) => { root.title-caret-x = pos.x; }
                         edited => { root.content-changed(); }
                         key-pressed(event) => {
                             if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
@@ -464,6 +487,14 @@ export component EditorPane inherits Rectangle {
                         // inherits that with --text-faint (notes.html:90-91);
                         // mirror the input's y/height so the overlay sits on it.
                         Text { y: Theme.web-exact ? 2px : 0px; width: 100%; height: parent.height - (Theme.web-exact ? 2px : 0px); vertical-alignment: center; text: "Title"; font-size: Theme.web-exact ? 27px : 20px; font-weight: Theme.web-exact ? 600 : 500; color: Theme.web-exact ? Theme.text-faint : Theme.placeholder; wrap: no-wrap; }
+                    Rectangle {
+                        x: titleInput.x + root.title-caret-x;
+                        y: Theme.web-exact ? 9px : 6px;
+                        width: 0.8px;
+                        height: Theme.web-exact ? 30px : 24px;
+                        background: Theme.text;
+                        visible: titleInput.has-focus && root.caret-on;
+                    }
                 }
                 // In web-exact these six buttons live in .editor-head above.
                 IconButton {
@@ -523,7 +554,8 @@ export component EditorPane inherits Rectangle {
                 width: 90px;
                 height: 24px;
                 tagAddInput := TextInput {
-                    changed has-focus => { if self.has-focus { root.focus-field = 4; } else if root.focus-field == 4 { root.focus-field = 0; } }
+                    changed has-focus => { if self.has-focus { root.focus-field = 4; root.caret-on = true; } else if root.focus-field == 4 { root.focus-field = 0; } }
+                    cursor-position-changed(pos) => { root.tag-caret-x = pos.x; }
                     x: 2px;
                     width: parent.width - 2px;
                     height: 100%;
@@ -543,6 +575,14 @@ export component EditorPane inherits Rectangle {
                         if event.text == "\n" || event.text == "," || event.text == " " { root.tag-added(self.text); root.new-tag = ""; return accept; }
                         return reject;
                     }
+                }
+                Rectangle {
+                    x: 2px + root.tag-caret-x;
+                    y: 4px;
+                    width: 0.8px;
+                    height: 16px;
+                    background: Theme.text;
+                    visible: tagAddInput.has-focus && root.caret-on;
                 }
                 if root.new-tag == "": Text { x: 2px; text: "+ Add tag"; font-size: 11.5px; font-weight: 600; color: Theme.text-faint; vertical-alignment: center; width: 100%; height: 100%; }
             }
@@ -598,7 +638,7 @@ export component EditorPane inherits Rectangle {
 
                     bodyInput := TextInput {
                         visible: root.mode != 2 && !root.checklist-mode;
-                        width: parent.width - 40px;
+                        width: Theme.web-exact ? parent.width - 52px : parent.width - 40px;
                         // Height follows the paragraph's preferred height
                         // (all laid-out lines), floored at the Rust estimate:
                         // an explicit-height-only box clips the software
@@ -618,7 +658,8 @@ export component EditorPane inherits Rectangle {
                         selection-background-color: Theme.selection-bg;
                         selection-foreground-color: Theme.text;
                         text <=> root.editor-body;
-                        changed has-focus => { if self.has-focus { root.focus-field = 2; } else if root.focus-field == 2 { root.focus-field = 0; } }
+                        changed has-focus => { if self.has-focus { root.focus-field = 2; root.caret-on = true; } else if root.focus-field == 2 { root.focus-field = 0; } }
+                        cursor-position-changed(pos) => { root.body-caret-x = pos.x; root.body-caret-y = pos.y; }
                         edited => { root.content-changed(); }
                         key-pressed(event) => {
                             if (event.modifiers.control || event.modifiers.meta) && (event.text == "n" || event.text == "N") { root.new-note-requested(); return accept; }
@@ -715,6 +756,14 @@ export component EditorPane inherits Rectangle {
                                 TextButton { label: "[[" + link + "]]"; clicked => { root.link-clicked(link); } }
                         }
                 }
+            Rectangle {
+                x: bodyArea.x + bodyInput.x + root.body-caret-x;
+                y: bodyArea.y + bodyInput.y + root.body-caret-y + 1px;
+                width: 0.8px;
+                height: 21px;
+                background: Theme.text;
+                visible: bodyInput.has-focus && root.caret-on;
+            }
             }
 
             // Web #editorBody's placeholder paints INSIDE the textarea, below
@@ -725,7 +774,7 @@ export component EditorPane inherits Rectangle {
             // in the native layouts; bodyArea is nudged -5px in web-exact and
             // padded 26px, so its text column starts at 21px.
             if root.editor-body == "" && !root.checklist-mode && root.mode != 2 && (Theme.web-exact || root.current-images.length == 0):
-                Text { x: Theme.web-exact ? (root.body-gutter > 0px ? 21px : 26px) : 20px; y: Theme.web-exact ? 73px + root.tag-area-height : 10px + root.tag-area-height; width: parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
+                Text { x: Theme.web-exact ? (root.body-gutter > 0px ? 21px : 26px) : 20px; y: Theme.web-exact ? 73px + root.tag-area-height : 10px + root.tag-area-height; width: Theme.web-exact ? parent.width - 52px : parent.width - 40px; text: "Start typing… Markdown is supported."; font-size: 14.5px; color: Theme.placeholder; }
         }
 
         // ===== Footer (web .editor-actions) — the web has no action bar =====
@@ -908,6 +957,11 @@ export component EditorPane inherits Rectangle {
                     drop-shadow-blur: 32px;
                     drop-shadow-offset-y: 12px;
                     drop-shadow-color: #00000090;
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        pointer-event(event) => { EventResult.accept }
+                    }
                     HorizontalLayout {
                         padding-left: 10px;
                         padding-right: 10px;

@@ -1882,6 +1882,10 @@ fn lock_vault(state: &Rc<RefCell<AppState>>, ui: &MainWindow) {
         s.graph_selected = None;
     }
     ui.set_vault_unlocked(false);
+    // The mode was latched at boot (0 when no vault existed then); without
+    // this, Lock-now after a Settings create shows "Create your vault"
+    // instead of "Unlock" (probe29).
+    ui.set_vault_mode(1);
     ui.set_vault_password(SharedString::new());
     ui.set_vault_confirm(SharedString::new());
     ui.set_vault_error(SharedString::new());
@@ -2272,7 +2276,18 @@ fn set_editor_tags_packed(ui: &MainWindow, tags: &[String]) {
     let mut x = 0.0f32;
     let mut row = 0i32;
     for tag in tags {
-        let w = (tag.chars().count() as f32 + 1.0) * 6.5 + 34.0; // +1 for '#'
+        let w: f32 = tag.chars().map(|c| match c {
+            ' ' => 3.2,
+            'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' => 3.45,
+            'I' => 3.7,
+            'f' | 't' | 'r' => 3.9,
+            'm' | 'M' => 10.1,
+            'w' => 9.0,
+            'W' => 11.0,
+            '0'..='9' | '#' => 6.4,
+            'A'..='Z' => 7.9,
+            _ => 6.2,
+        }).sum::<f32>() + 40.4;     // + '#' glyph (6.4) + chip chrome (34)
         if x + w > budget && x > 0.0 {
             x = 0.0;
             row += 1;

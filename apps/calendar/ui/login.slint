@@ -39,6 +39,8 @@ export component LoginOverlay inherits Rectangle {
     private property <bool> signin-pointer-focused: false;
     private property <bool> signin-fs-focused: signinFs.has-focus;
     changed signin-fs-focused => { if !root.signin-fs-focused { root.signin-pointer-focused = false; } }
+    private property <length> user-caret-x: 0px;
+    private property <length> pass-caret-x: 0px;
     // NO sign-hover: calendar.html:30 has no :hover rule on .login-card button.
 
     callback sign-in();
@@ -69,10 +71,13 @@ export component LoginOverlay inherits Rectangle {
     // see the notes app's copy of this comment (apps/notes/ui/login.slint) for
     // why Slint's @radial-gradient cannot reproduce an ellipse.
     Image {
-        x: 0px;
+        // Natural size (1536x864 asset = 1229x691 CSS at the 1.25 capture
+        // scale): the web's 900x500 ellipse keeps its footprint at any
+        // window size; stretching to 100% distorted it elsewhere.
+        x: (parent.width - 1229px) / 2;
         y: 0px;
-        width: 100%;
-        height: 100%;
+        width: 1229px;
+        height: 691px;
         source: @image-url("../../../assets/login-glow.png");
         image-fit: fill;
     }
@@ -165,7 +170,7 @@ export component LoginOverlay inherits Rectangle {
                         // origin (apps/notes/ui/login.slint carries the same
                         // measurement, from the notes card it was taken).
                         caret := Rectangle {
-                            x: 17.5px;
+                            x: 17.5px + root.user-caret-x;
                             y: (parent.height - 21px) / 2;
                             width: 0.8px;
                             height: 21px;
@@ -181,6 +186,7 @@ export component LoginOverlay inherits Rectangle {
                             vertical-alignment: center;
                             selection-background-color: Theme.selection-bg;
                             selection-foreground-color: Theme.text;
+                            cursor-position-changed(pos) => { root.user-caret-x = pos.x; }
                             text <=> root.username;
                             // The web card is a <form>: Enter in ANY field submits it.
                             key-pressed(event) => {
@@ -212,7 +218,7 @@ export component LoginOverlay inherits Rectangle {
                         // Chrome's caret in the focused password field, after the
                         // dots - ported from the notes login (same measured card).
                         passCaret := Rectangle {
-                            x: 16.5px + root.pass-caret-off;
+                            x: 16.5px + root.pass-caret-x;
                             y: (parent.height - 21px) / 2;
                             width: 0.8px;
                             height: 21px;
@@ -233,6 +239,7 @@ export component LoginOverlay inherits Rectangle {
                             input-type: InputType.password;
                             selection-background-color: Theme.selection-bg;
                             selection-foreground-color: Theme.text;
+                            cursor-position-changed(pos) => { root.pass-caret-x = pos.x; }
                             text <=> root.password;
                             edited => { root.pass-changed(); }
                             key-pressed(event) => {
@@ -263,7 +270,7 @@ export component LoginOverlay inherits Rectangle {
                         height: 44px;
                         border-radius: 12px;
                         border-width: signinFs.has-focus && !root.signin-pointer-focused ? 1px : 0px;
-                        border-color: Theme.accent;
+                        border-color: Theme.on-accent;
                         background: Theme.accent;
                         signinFs := FocusScope {
                             width: 100%;

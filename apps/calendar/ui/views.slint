@@ -368,10 +368,13 @@ export component TimelineView inherits Rectangle {
         visible: scroll.content-height > scroll.height;
         // content-y goes NEGATIVE when scrolled: negate + clamp like every
         // other thumb (editor/sidebar/dialog) or it slides up off-track.
-        y: max(0px, min(scroll.height - self.height,
-            -scroll.content-y * scroll.height / scroll.content-height));
+        // Lane = the FULL container height incl. the sticky 46px header
+        // zone (Chrome's thumb travels the whole scrollport); in day mode
+        // (no header) this reduces to the plain Flickable geometry.
+        y: max(0px, min(root.height - self.height,
+            -scroll.content-y * root.height / (scroll.content-height + (root.week-mode ? 46px : 0px))));
         width: 10px;
-        height: scroll.height * scroll.height / scroll.content-height;
+        height: root.height * root.height / (scroll.content-height + (root.week-mode ? 46px : 0px));
         border-radius: 5px;
         background: Theme.surface-3;
     }
@@ -431,6 +434,7 @@ export component MonthView inherits Rectangle {
                     row: Math.floor(i / 7);
                     horizontal-stretch: 1;
                     vertical-stretch: 1;
+                    property <bool> chip-hover: false;
                     // Web .day-cell { overflow:hidden } - chip content never
                     // paints over the cell border or the row below.
                     clip: true;
@@ -449,7 +453,7 @@ export component MonthView inherits Rectangle {
                     // measured 86% differing.
                     background: dayCell.selected
                         ? Theme.accent-soft
-                        : (cellTouch.has-hover ? #1e1f20 : transparent);
+                        : ((cellTouch.has-hover || cellRect.chip-hover) ? #1e1f20 : transparent);
                     // web .day-cell.outside { opacity: 0.35 }
                     opacity: dayCell.outside ? 0.35 : 1.0;
 
@@ -493,6 +497,7 @@ export component MonthView inherits Rectangle {
                                 width: 100%;
                                 height: 17px;
                                 mouse-cursor: pointer;
+                                changed has-hover => { cellRect.chip-hover = self.has-hover; }
                                 clicked => { root.chip-clicked(chipItem.id); }
                                 Rectangle {
                                     border-radius: 4px;

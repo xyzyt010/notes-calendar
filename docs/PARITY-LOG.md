@@ -2450,3 +2450,130 @@ parity98 on 910/893: S12 >= 98 on 12/33 frames, median 97.53, min 95.26,
 MAEsim >= 98 on 33/33 (min 98.72) - baseline-identical to v1.1.77.
 Local ycore tests 15/15; VM builds + suite-web check clean; no agent
 processes left; :8760 untouched (303).
+
+## v1.1.79 — round-4 audit fixes: thumb lanes, chip-hover, carets, gutters, select keyboard (2026-12-15)
+
+Fresh independent re-audits of every notes and calendar section (incl. the
+login/unlock loop and an animations inventory) produced the fix list below.
+Batches 18-20 + two probe-found bugs.  Web references were re-captured in
+session after a VM reboot wiped /tmp (verK-web-r840, webcap-r840,
+webloginfocus, webhover-r840, webeditor-r1; :8760 untouched beyond the
+scripts' own login POSTs).  The lost VM-only vfy_editorshot.sh was recreated
+in tools/ (and the harness sync list grew 34 -> 40 files).
+
+### Calendar audit
+
+* Timeline thumb lane now spans the full container height incl. the 46px
+  sticky header (week mode); sidebar thumb lane likewise spans the
+  Flickable PLUS the pinned side-note block (the note itself stays pinned
+  in the native — accepted divergence, documented in code).
+* Month chip-hover tints the cell (element property + `changed has-hover`;
+  `PointerEventKind.enter` does not exist in Slint 1.18 — compile error
+  measured).  Probe r909: chip centroid hover brightens the cell.
+* Week all-day strip packing uses per-glyph Noto Sans advances (was a flat
+  6.3px/char).
+* Fixed-size login glow (1229x691 natural) in both logins and the unlock
+  overlay — the web's 900x500 ellipse keeps its footprint at any window
+  size (was 100% stretched).
+* Login carets follow the cursor via `cursor-position-changed(pos).x`
+  (pos is a Point; the old byte-offset estimate is gone).  Probe r926:
+  username mid-insert caret tracks.
+* Side-note gains the web's 12px bottom padding (audit: sat 12px low);
+  mini-nav buttons vertically centred (~2px high).  Diagwin confirms no
+  window-size negotiation collapse (1536x864 held).
+* Calendar sidebar + dialog conditional 10px gutter reservation (same
+  latch pattern as the notes editor/list): content narrows only when the
+  Flickable actually scrolls.  Probe r911 (28 seeded calendars): thumb
+  travels the lane; small-window dialog scrolls with the lane reserved.
+* Select keyboard: ArrowUp/Down change the selection (keycodes are the
+  private-use F700/F701 in slint-common's table — the guessed U+2193/2191
+  never matched on X11/winit, measured in probes r921-r923; both forms now
+  accepted).  Space/Enter toggle the popover; popover rows are Tab
+  targets with modality-gated rings (reachable late in Tab order — the
+  panel must stay root-level to escape the card clip; arrows are the
+  primary path, as in a web <select>).  Probe r923: Down x2 -> field and
+  checkmark on Cal02.
+* Accent-fill focus rings use Theme.on-accent (Create, ModalBtn primary,
+  both Sign-ins, notes newbtn, TextButton accent): the accent ring on an
+  accent fill was invisible.
+* Disabled dialog fields are truly disabled (`enabled: root.enabled &&
+  !root.read-only`): no invisible Tab stops, and clicks stay contained by
+  the Field absorber + card absorber (the r859 fall-through that forced
+  enabled:true does not recur).  Probe r916: DATE -(Tab)-> CALENDAR with
+  ALL DAY on; click on disabled START leaves the frame byte-identical.
+* Glyph-strip clicks focus the field (DATE glyph click rings the field,
+  probe r916).
+* Root-level tooltips: IconButton only emits `tooltip-requested` (600ms
+  hover, centre-x/top-y); the calendar owner paints it last-child so it
+  clears the topbar and the dialog scrim.  Wired: hamburger "Toggle
+  sidebar", logout "Sign out".  Probe r906 screenshot-verified.
+* Focus handback after the dialog closes (`changed show-dialog` ->
+  focusRegainTimer): the destroyed title field used to take keyboard
+  focus with it, killing Ctrl+N until a click (probe r909: second Ctrl+N
+  after Create did nothing; fixed and re-verified).
+
+### Notes audit
+
+* Fake carets in editor title/body/tag/find, SearchBar, and the unlock
+  fields: blink timers + `cursor-position-changed(pos)` x/y tracking
+  (the software TextInput draws no caret of its own in these surfaces).
+  SearchBar's caret follows the cursor instead of vanishing on the first
+  typed character (the old `text == ""` gate).  Probes r924-r928:
+  username/title/body/tag/search carets all track mid-string inserts.
+* Editor body column is pane-52px in web-exact (was pane-40px: 12px wider
+  than the web), placeholder included.
+* Card pin activates by keyboard in pure-web (the hover-visibility guard
+  blocked Enter/Space): `pure-web || actions-visible`.
+* Colour popover panel absorbs clicks (web: clicks inside .color-wrap
+  keep it open; the fall-through backdrop only handles outside clicks).
+* Tag-chip packing uses per-glyph advances incl. the '#' glyph
+  (was (n+1)x6.5+34; the first cut of the table dropped the '#' and was
+  corrected to +40.4 = 6.4 '#' + 34 chrome).
+* Window title "Notes — yellod suite" (was "Notes").
+* Unlock gate aligned to the login-card template: logo spacers
+  (5px + 10.9px), padding-top 34.4px, confirm field at the input spec
+  (44px, surface-2, accent focus ring), error centred with the web's
+  10px top margin and cleared ONLY on submit (the old keystroke-clear
+  is gone), submit at login typography (14.5px/700, hover brighten to
+  #bcdbff with ink #0c3677, on-accent focus ring), fixed-size glow, and
+  caret tracking on both fields.  Probe r947 full pass: create vault via
+  Settings, Lock now, wrong password via submit CLICK -> "Wrong
+  password", error persists while typing, correct password via Enter ->
+  board.
+* BUG (probe-found): `lock_vault` never set vault-mode, which is latched
+  at boot — Lock-now after a Settings create showed "Create your vault"
+  (mode 0) instead of "Unlock" (mode 1), so the vault could not be
+  unlocked.  Now sets mode 1 (probe r945/947).
+* Focus handback when the editor closes (`changed has-note` ->
+  focusRegainTimer), same destroyed-field hazard as the calendar dialog.
+* Checked, not changed: list/sidebar thumb x-inset (audit D3).  Both
+  overlays are flush to the container's right edge in code (the audit's
+  inset is the gutter lane the content stops at, which is the web's own
+  geometry); with no new measurement contradicting that, changing the
+  offsets risked regressing the 910-baseline frames.  Left as-is.
+* Known LOW (investigated, fix reverted): clicks on the "+ Add tag" slot
+  focus the title instead (the title TextInput's hitbox runs tall over
+  the tag row; probes r933-r935, debug-box paint r936).  Tab reaches the
+  tag field correctly and its caret tracks (probe r929).  Pinning the
+  title wrapper to an explicit 47px moved the editor's painted rows, so
+  it was reverted rather than risk the editor frames; the hitbox overlap
+  itself is pre-existing (present in v1.1.78).
+
+### Verification
+
+Probes: calendar dialog r906-r923 (tooltips, chip-hover, glyph focus,
+ALL-DAY containment, Tab-skip, select arrows F700/F701, focus regain),
+sidebar/week thumbs + dialog gutter r911, notes carets r924-r929,
+unlock loop r913-r947 (incl. the mode bug), tag hitbox r933-r936.
+3x rounds 920-922 (notes: login3x+views+states2+editorshot+notes12states,
+all rc=0) + 923-925 (calendar vfyC_round, all rc=0, verified try 1).
+Determinism: notes triples byte-identical except 11-login-error at 922,
+whose only diff is the 16px password-caret blink line (phase); calendar
+triples byte-identical except day/week, whose only diffs are the
+now-line/time-label patches (141px / 842px) minutes apart.
+parity98 on 920/923: S12 >= 98 on 12/33 frames, median 97.53, min 95.24,
+MAEsim >= 98 on 33/33 (min 98.72) - baseline-identical to v1.1.78
+(editor MAE 1.711 exact).  Strict S12 ceiling unchanged (AA decision).
+VM builds clean (notes+calendar built from scratch after the reboot
+wipe); diagwin geometry 1536x864 after the side-note/gutter layout
+changes; no agent processes left; :8760 untouched (303).

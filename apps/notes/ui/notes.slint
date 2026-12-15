@@ -94,7 +94,7 @@ component DrawerMenu inherits VerticalLayout {
 }
 
 export component MainWindow inherits Window {
-    title: "Notes";
+    title: "Notes — yellod suite";
     icon: @image-url("../../../assets/app-icon.png");
     // Web font stack: Inter, system-ui, sans-serif. The VM has no Inter,
     // so Chrome falls back to Noto Sans; the native must use the same
@@ -503,6 +503,7 @@ export component MainWindow inherits Window {
     }
     changed neo => { Theme.neo = root.neo; }
     changed has-note => {
+        if !root.has-note { focusRegainTimer.running = true; }
         if root.has-note { root.editor-scroll-y = 0px; root.editor-focus-field = 0; }
         if root.has-note && !root.compact && root.layout-style != 5 && root.layout-style != 6 { root.modal-showing = true; }
     }
@@ -780,7 +781,7 @@ export component MainWindow inherits Window {
                                     height: 40px;
                                     border-radius: 20px;
                                     border-width: newbtnFs.has-focus && !root.newbtn-pointer-focused ? 1px : 0px;
-                                    border-color: Theme.accent;
+                                    border-color: Theme.on-accent;
                                     // Web .newbtn:hover filter:brightness(1.08) over .15s.
                                     background: newTa.has-hover ? #bcdbff : Theme.accent;
                                     animate background { duration: 150ms; easing: cubic-bezier(0.25, 0.1, 0.25, 1); }
